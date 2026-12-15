@@ -69,7 +69,7 @@ import java.util.concurrent.Executors;
  * Semua playlist dari logs dimuat otomatis dari GitHub, tanpa login.
  */
 public class MainActivity extends Activity {
-    private static final int YELLOW = Color.rgb(255, 196, 0);
+    private static final String[][] SOURCES = {{"TV LOKAL", "https://raw.githubusercontent.com/hozin-king/kepret-tv/main/TV-LOKAL.m3u"}, {"TV SPORT", "https://raw.githubusercontent.com/hozin-king/kepret-tv/main/TV-SPORT.m3u"}, {"TV MOVIE", "https://raw.githubusercontent.com/hozin-king/kepret-tv/main/TV-MOVIE.m3u"}, {"LIVE EVENT", "https://raw.githubusercontent.com/hozin-king/kepret-tv/main/LIVE-EVENT.m3u"}, {"TV SPORT PREMIUM", "https://raw.githubusercontent.com/hozin-king/kepret-tv/main/TV-SPORT-PREMIUM.m3u"}};     private static final int YELLOW = Color.rgb(255, 196, 0);
     private static final int DARK_CARD = Color.rgb(16, 24, 52);
     private static final int TEXT_DIM = Color.rgb(142, 155, 184);
 
@@ -297,9 +297,9 @@ public class MainActivity extends Activity {
 
     private void loadCachedPlaylists() {
         List<Item> cached = new ArrayList<>();
-        for (String[] source : Item.SOURCES) {
+        for (String[] source : SOURCES) {
             String text = prefs.getString("playlist_" + source[0], null);
-            if (text != null) cached.addAll(Item.parse(text, source[0]));
+            if (text != null) cached.addAll(Item.parseM3u(text, source[0]));
         }
         if (!cached.isEmpty()) {
             allItems.clear();
@@ -314,12 +314,12 @@ public class MainActivity extends Activity {
         network.execute(() -> {
             List<Item> fresh = new ArrayList<>();
             int ok = 0;
-            for (String[] source : Item.SOURCES) {
+            for (String[] source : SOURCES) {
                 try {
                     String text = download(source[1]);
                     if (text != null && text.contains("#EXTINF")) {
                         prefs.edit().putString("playlist_" + source[0], text).apply();
-                        fresh.addAll(Item.parse(text, source[0]));
+                        fresh.addAll(Item.parseM3u(text, source[0]));
                         ok++;
                     }
                 } catch (Exception ignored) {}
@@ -360,7 +360,7 @@ public class MainActivity extends Activity {
     private void rebuildCategories() {
         categories.clear();
         categories.add("ALL");
-        for (String[] source : Item.SOURCES) categories.add(source[0]);
+        for (String[] source : SOURCES) categories.add(source[0]);
         categories.add("FAVORIT");
         if (!history.isEmpty()) categories.add("RIWAYAT");
         Set<String> groups = new LinkedHashSet<>();
@@ -390,7 +390,7 @@ public class MainActivity extends Activity {
         if ("ALL".equals(selectedCategory)) return true;
         if ("FAVORIT".equals(selectedCategory)) return favorites.contains(item.url);
         if ("RIWAYAT".equals(selectedCategory)) return history.contains(item.url);
-        for (String[] source : Item.SOURCES) {
+        for (String[] source : SOURCES) {
             if (source[0].equals(selectedCategory)) return source[0].equals(item.source);
         }
         return selectedCategory.equals(item.group);
@@ -401,7 +401,7 @@ public class MainActivity extends Activity {
     private void chooseSourceOrPlay(Item item) {
         selectedItem = item;
         List<Item> alternatives = alternativesFor(item);
-        if (item.isLive() && alternatives.size() > 1) showSourceChooser(item, alternatives);
+        if (Data.isLive(item) && alternatives.size() > 1) showSourceChooser(item, alternatives);
         else playInline(item);
     }
 
@@ -410,7 +410,7 @@ public class MainActivity extends Activity {
         Map<String, Item> byUrl = new LinkedHashMap<>();
         byUrl.put(item.url, item);
         for (Item other : allItems) {
-            if (other.isLive() && base.equals(baseName(other.title))) byUrl.put(other.url, other);
+            if (Data.isLive(other) && base.equals(baseName(other.title))) byUrl.put(other.url, other);
         }
         List<Item> result = new ArrayList<>(byUrl.values());
         result.sort((a, b) -> {
@@ -498,7 +498,7 @@ public class MainActivity extends Activity {
             });
             playerVideo.setPlayer(exoPlayer);
         } else {
-            KepretPlayer.prepare(this, exoPlayer, item);
+            exoPlayer.release(); exoPlayer = KepretPlayer.create(this, item); exoPlayer.addListener(new Player.Listener() { @Override public void onPlayerError(PlaybackException error) { tryNextSource(); } @Override public void onIsPlayingChanged(boolean isPlaying) { btnPlayPause.setText(isPlaying ? "\u275A\u275A" : "\u25B6"); } }); playerVideo.setPlayer(exoPlayer);
         }
         exoPlayer.setVolume(muted ? 0f : 1f);
         PlayerSettings.applyAspect(this, playerVideo);
@@ -573,7 +573,7 @@ public class MainActivity extends Activity {
         String meta = item.group.isEmpty() ? item.source : item.group + "  \u2022  " + item.source;
         playerGroup.setText(meta + "  \u2022  " + sourceLabel(item));
         String badge = item.source == null || item.source.isEmpty()
-                ? (item.isLive() ? "LIVE" : "FILM")
+                ? (Data.isLive(item) ? "LIVE" : "FILM")
                 : item.source.toUpperCase(Locale.ROOT);
         playerBadge.setText(badge);
         btnPlayPause.setText(playing ? "\u275A\u275A" : "\u25B6");
@@ -611,7 +611,7 @@ public class MainActivity extends Activity {
 
     private void showProfile() {
         String message = "Tanpa login \u2022 langsung nonton\n\n"
-                + allItems.size() + " channel & film dari " + Item.SOURCES.length + " playlist GitHub\n"
+                + allItems.size() + " channel & film dari " + SOURCES.length + " playlist GitHub\n"
                 + favorites.size() + " favorit \u2022 " + history.size() + " riwayat";
         new AlertDialog.Builder(this)
                 .setTitle("Profil Kepret TV")
@@ -784,7 +784,7 @@ public class MainActivity extends Activity {
     private class ChipAdapter extends RecyclerView.Adapter<ChipAdapter.Holder> {
         class Holder extends RecyclerView.ViewHolder {
             final TextView label;
-            Holder(View view) { super(view); label = view.findViewById(R.id.chipLabel); }
+            Holder(View view) { super(view); label = view.findViewById(R.id.tvChip); }
         }
         @Override public Holder onCreateViewHolder(ViewGroup parent, int viewType) {
             View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_chip, parent, false);
@@ -822,9 +822,9 @@ public class MainActivity extends Activity {
             final TextView group;
             Holder(View view) {
                 super(view);
-                logo = view.findViewById(R.id.itemLogo);
-                title = view.findViewById(R.id.itemTitle);
-                group = view.findViewById(R.id.itemGroup);
+                logo = view.findViewById(R.id.imgLogo);
+                title = view.findViewById(R.id.tvTitle);
+                group = view.findViewById(R.id.tvGroup);
             }
         }
         @Override public Holder onCreateViewHolder(ViewGroup parent, int viewType) {

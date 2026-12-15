@@ -264,7 +264,7 @@ public final class PlayerSettings {
     private static void applyChoice(Activity activity, ExoPlayer player, int type, TrackChoice choice) {
         TrackSelectionParameters.Builder builder = player.getTrackSelectionParameters().buildUpon();
         if (choice == null) {
-            builder.clearOverride(type);
+            for (TrackSelectionOverride override : new ArrayList<>(player.getTrackSelectionParameters().overrides.values())) if (override.getType() == type) builder.clearOverride(override.mediaTrackGroup);
             if (type == C.TRACK_TYPE_TEXT) builder.setTrackTypeDisabled(type, true);
             else builder.setTrackTypeDisabled(type, false);
         } else {

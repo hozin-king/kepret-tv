@@ -6,7 +6,7 @@ Aplikasi IPTV Android **tanpa login**, ringan dan tidak lag dengan **RecyclerVie
 
 ## Unduh APK
 
-Ambil APK terbaru di **[Releases](https://github.com/hozin-king/kepret-tv/releases/tag/v1.1.0)** — file `KepretTV-v1.1.0.apk`. Instal, buka, langsung nonton.
+Ambil APK terbaru di **[Releases](https://github.com/hozin-king/kepret-tv/releases/tag/v1.1.1)** — file `KepretTV-v1.1.1.apk`. Instal, buka, langsung nonton.
 
 ## Semua Playlist dari Logs, Otomatis
 
@@ -24,17 +24,16 @@ Cache lokal ditampilkan lebih dulu agar instan, lalu diperbarui dari GitHub di l
 
 ## Fitur
 
-- **RecyclerView** — grid channel/film + chip kategori dengan view recycling; hanya kartu yang terlihat yang dibuat, jadi ringan dan tidak lag walau playlist ribuan item
-- **Logo efisien** — thread pool terbatas, cache LRU terbatas memori, downsampling bitmap
+- **Video langsung di area player** — klik channel, siaran diputar di player atas (ExoPlayer), tombol **Sumber** dan **Layar Penuh**
+- **Pilihan Sumber Siaran** — klik channel yang punya beberapa sumber memunculkan dialog pilihan, mis. RCTI: **V+** / **R+**; sumber yang gagal otomatis mencoba sumber cadangan berikutnya
+- **Pemutaran diperbaiki** — header stream playlist (`#EXTVLCOPT` referrer/user-agent/origin, format pipa) dibaca, ExoPlayer mendukung HLS + DASH + Widevine, jadi RCTI R+ dan RCTI V+ bisa diputar
+- **Logo tidak terpotong** — logo kartu dan area player memakai `fitCenter`
+- **RecyclerView** — grid channel/film + chip kategori dengan view recycling, ringan dan tidak lag
 - **Chip kategori** — ALL, TV LOKAL, TV SPORT, TV MOVIE, LIVE EVENT, TV SPORT PREMIUM, FAVORIT, RIWAYAT, lalu grup dari playlist
-- **Area player** — pratinjau konten terpilih, tombol Tonton; fokus D-pad Android TV memperbarui pratinjau
-- **Pencarian** channel/film dengan debounce
-- **Favorit & riwayat** — tombol hati / tekan lama kartu
+- **Pencarian** channel/film dengan debounce, **favorit & riwayat**
 - **Tanpa login** — tidak ada akun, tidak ada Xtream Codes, tidak ada katalog contoh
-- **Player** — HLS/MP4, play/pause, seek, PiP, putar layar, lanjut posisi, coba lagi saat gagal
-- **Pengaturan** — muat ulang semua playlist, putar otomatis, sembunyikan konten dewasa, hapus riwayat/favorit
+- **Player layar penuh** — play/pause, seek, PiP, putar layar, lanjut posisi, coba lagi saat gagal
 - **Android TV** — Leanback launcher, grid menyesuaikan lebar layar
-- **Logo Kepret TV** dibuat ulang sebagai vector drawable (`ic_kepret_logo.xml`)
 
 ## Build Sendiri
 
@@ -46,5 +45,5 @@ gradle assembleDebug
 
 CI `.github/workflows/build.yml` membangun APK dan menerbitkannya ke Releases setiap push ke `main`. Workflow `.github/workflows/update-playlists.yml` mengunduh semua playlist dari logs dan meng-commit-nya ke repo setiap hari.
 
-- Package `com.kepret.tv` · Min SDK 26 · Target SDK 34 · Versi 1.1.0
-- Java + AndroidX RecyclerView 1.3.2
+- Package `com.kepret.tv` · Min SDK 26 · Target SDK 34 · Versi 1.1.1
+- Java + AndroidX RecyclerView 1.3.2 + Media3 ExoPlayer 1.4.1

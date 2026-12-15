@@ -299,7 +299,7 @@ public class MainActivity extends Activity {
         List<Item> cached = new ArrayList<>();
         for (String[] source : SOURCES) {
             String text = prefs.getString("playlist_" + source[0], null);
-            if (text != null) cached.addAll(Item.parseM3u(text, source[0]));
+            if (text != null) cached.addAll(Data.parseM3u(text, "TV MOVIE".equals(source[0]) ? "MOVIE" : "LIVE", source[0]));
         }
         if (!cached.isEmpty()) {
             allItems.clear();
@@ -319,7 +319,7 @@ public class MainActivity extends Activity {
                     String text = download(source[1]);
                     if (text != null && text.contains("#EXTINF")) {
                         prefs.edit().putString("playlist_" + source[0], text).apply();
-                        fresh.addAll(Item.parseM3u(text, source[0]));
+                        fresh.addAll(Data.parseM3u(text, "TV MOVIE".equals(source[0]) ? "MOVIE" : "LIVE", source[0]));
                         ok++;
                     }
                 } catch (Exception ignored) {}
@@ -401,7 +401,7 @@ public class MainActivity extends Activity {
     private void chooseSourceOrPlay(Item item) {
         selectedItem = item;
         List<Item> alternatives = alternativesFor(item);
-        if (Data.isLive(item) && alternatives.size() > 1) showSourceChooser(item, alternatives);
+        if (!"MOVIE".equals(item.type) && alternatives.size() > 1) showSourceChooser(item, alternatives);
         else playInline(item);
     }
 
@@ -410,7 +410,7 @@ public class MainActivity extends Activity {
         Map<String, Item> byUrl = new LinkedHashMap<>();
         byUrl.put(item.url, item);
         for (Item other : allItems) {
-            if (Data.isLive(other) && base.equals(baseName(other.title))) byUrl.put(other.url, other);
+            if (!"MOVIE".equals(other.type) && base.equals(baseName(other.title))) byUrl.put(other.url, other);
         }
         List<Item> result = new ArrayList<>(byUrl.values());
         result.sort((a, b) -> {
@@ -573,7 +573,7 @@ public class MainActivity extends Activity {
         String meta = item.group.isEmpty() ? item.source : item.group + "  \u2022  " + item.source;
         playerGroup.setText(meta + "  \u2022  " + sourceLabel(item));
         String badge = item.source == null || item.source.isEmpty()
-                ? (Data.isLive(item) ? "LIVE" : "FILM")
+                ? (!"MOVIE".equals(item.type) ? "LIVE" : "FILM")
                 : item.source.toUpperCase(Locale.ROOT);
         playerBadge.setText(badge);
         btnPlayPause.setText(playing ? "\u275A\u275A" : "\u25B6");

@@ -7,6 +7,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /** Satu konten Kepret TV: channel live, film, atau series. */
 public class Item {
@@ -29,7 +30,8 @@ public class Item {
     }
 
     public String encode() {
-        return clean(title) + "\t" + clean(group) + "\t" + clean(logo) + "\t" + clean(url) + "\t" + clean(type);
+        return clean(title) + "\t" + clean(group) + "\t" + clean(logo) + "\t"
+                + clean(url) + "\t" + clean(type);
     }
 
     public static Item decode(String line) {
@@ -43,114 +45,85 @@ public class Item {
     }
 }
 
-/** Katalog contoh, parser M3U, dan pengunduh playlist. */
+/**
+ * Parser dan pengunduh playlist M3U Kepret TV.
+ * Data selalu berasal dari playlist GitHub yang sudah di-push ke repo ini
+ * (TV-SPORT.m3u dan TV-MOVIE.m3u), bukan katalog contoh.
+ */
 class Data {
-    private static String poster(String seed) {
-        return "https://picsum.photos/seed/" + seed + "/480/270";
-    }
+    static final String URL_SPORT =
+            "https://raw.githubusercontent.com/hozin-king/kepret-tv/main/TV-SPORT.m3u";
+    static final String URL_MOVIE =
+            "https://raw.githubusercontent.com/hozin-king/kepret-tv/main/TV-MOVIE.m3u";
 
-    static List<Item> sample() {
-        List<Item> list = new ArrayList<>();
-        String mux = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8";
-        String sintel = "https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8";
-        String tos = "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8";
-        String bbb = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
-        String ed = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4";
-        String subaru = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/SubaruOutbackOnStreetAndDirt.mp4";
-        String tears = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4";
-        String sintelMp4 = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4";
-
-        list.add(new Item("Kepret One HD", "Nasional", poster("kepret1"), mux, Item.LIVE));
-        list.add(new Item("Kepret News 24", "Berita", poster("news24"), sintel, Item.LIVE));
-        list.add(new Item("Kepret Sport", "Olahraga", poster("sport"), tos, Item.LIVE));
-        list.add(new Item("Kepret Cinema", "Film", poster("cinema"), mux, Item.LIVE));
-        list.add(new Item("Kepret Kids", "Anak", poster("kids"), bbb, Item.LIVE));
-        list.add(new Item("Kepret Musik", "Musik", poster("music"), sintel, Item.LIVE));
-        list.add(new Item("Kepret Alam", "Dokumenter", poster("alam"), tos, Item.LIVE));
-        list.add(new Item("Kepret Daerah", "Nasional", poster("daerah"), mux, Item.LIVE));
-        list.add(new Item("Kepret Dunia", "Berita", poster("dunia"), sintel, Item.LIVE));
-        list.add(new Item("Kepret Bola", "Olahraga", poster("bola"), tos, Item.LIVE));
-        list.add(new Item("Kepret Klasik", "Film", poster("klasik"), ed, Item.LIVE));
-        list.add(new Item("Kepret Ceria", "Anak", poster("ceria"), mux, Item.LIVE));
-
-        list.add(new Item("Big Buck Bunny", "Animasi", poster("bbb"), bbb, Item.MOVIE));
-        list.add(new Item("Sintel", "Fantasi", poster("sintel"), sintelMp4, Item.MOVIE));
-        list.add(new Item("Tears of Steel", "Sci-Fi", poster("tos"), tears, Item.MOVIE));
-        list.add(new Item("Elephants Dream", "Animasi", poster("dream"), ed, Item.MOVIE));
-        list.add(new Item("Petualangan Jalanan", "Aksi", poster("jalan"), subaru, Item.MOVIE));
-        list.add(new Item("Langit Terakhir", "Drama", poster("langit"), sintel, Item.MOVIE));
-
-        list.add(new Item("Senja di Kota S1 E1", "Drama", poster("senja"), tears, Item.SERIES));
-        list.add(new Item("Senja di Kota S1 E2", "Drama", poster("senja2"), sintelMp4, Item.SERIES));
-        list.add(new Item("Misi Kepret S1 E1", "Aksi", poster("misi"), subaru, Item.SERIES));
-        list.add(new Item("Ruang Mimpi S1 E1", "Fantasi", poster("mimpi"), ed, Item.SERIES));
-        list.add(new Item("Keluarga Ceria S1 E1", "Komedi", poster("keluarga"), bbb, Item.SERIES));
-        list.add(new Item("Jejak Alam S1 E1", "Dokumenter", poster("jejak"), tos, Item.SERIES));
-        return list;
-    }
-
-    static List<Item> parseM3u(String text) {
-        List<Item> out = new ArrayList<>();
-        if (text == null) return out;
-        String title = "";
-        String group = "Umum";
-        String logo = "";
-        for (String raw : text.split("\n")) {
-            String line = raw.trim();
-            if (line.startsWith("#EXTINF")) {
-                group = attr(line, "group-title");
-                if (group.isEmpty()) group = "Umum";
-                logo = attr(line, "tvg-logo");
-                int comma = line.lastIndexOf(',');
-                title = comma >= 0 ? line.substring(comma + 1).trim() : "Channel";
-            } else if (!line.isEmpty() && !line.startsWith("#")) {
-                String g = group.toLowerCase();
-                String u = line.toLowerCase();
-                String type = Item.LIVE;
-                if (g.contains("series") || g.contains("serial") || u.contains("/series/")) type = Item.SERIES;
-                else if (g.contains("movie") || g.contains("film") || g.contains("vod") || u.contains("/movie/")) type = Item.MOVIE;
-                out.add(new Item(title.isEmpty() ? "Channel" : title, group, logo, line, type));
-                title = "";
-                group = "Umum";
-                logo = "";
-                if (out.size() >= 5000) break;
-            }
-        }
-        return out;
-    }
-
-    private static String attr(String line, String key) {
-        String needle = key + "=\"";
-        int start = line.indexOf(needle);
-        if (start < 0) return "";
-        start += needle.length();
-        int end = line.indexOf('"', start);
-        return end > start ? line.substring(start, end) : "";
-    }
-
+    /** Unduh teks playlist. Dipanggil dari thread latar. */
     static String fetch(String address) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(address).openConnection();
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
-        conn.setRequestProperty("User-Agent", "KepretTV/1.0 (Android)");
-        conn.setInstanceFollowRedirects(true);
+        conn.setRequestProperty("User-Agent", "KepretTV/1.1.0");
         StringBuilder sb = new StringBuilder();
-        try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+        try (BufferedReader br = new BufferedReader(
+                new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
             String line;
-            while ((line = br.readLine()) != null) {
-                sb.append(line).append('\n');
-                if (sb.length() > 8_000_000) break;
-            }
+            while ((line = br.readLine()) != null) sb.append(line).append('\n');
         } finally {
             conn.disconnect();
         }
         return sb.toString();
     }
 
-    static String xtreamPlaylistUrl(String server, String user, String pass) {
-        String s = server.trim();
-        while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
-        if (!s.startsWith("http://") && !s.startsWith("https://")) s = "http://" + s;
-        return s + "/get.php?username=" + user.trim() + "&password=" + pass.trim() + "&type=m3u_plus&output=m3u8";
+    /**
+     * Parse M3U. forcedType memaksa tipe semua item (LIVE untuk TV SPORT,
+     * MOVIE untuk TV MOVIE); series di TV MOVIE tetap SERIES.
+     */
+    static List<Item> parseM3u(String text, String forcedType) {
+        List<Item> out = new ArrayList<>();
+        if (text == null) return out;
+        String title = null, group = "Umum", logo = "";
+        for (String raw : text.split("\n")) {
+            String line = raw.trim();
+            if (line.isEmpty()) continue;
+            if (line.startsWith("#EXTINF")) {
+                group = attr(line, "group-title");
+                if (group.isEmpty()) group = "Umum";
+                logo = attr(line, "tvg-logo");
+                // Judul = teks sesudah koma pertama setelah atribut terakhir,
+                // supaya judul yang mengandung koma tidak terpotong.
+                int quote = line.lastIndexOf('"');
+                int comma = line.indexOf(',', Math.max(quote, 0));
+                if (comma < 0) comma = line.lastIndexOf(',');
+                title = comma >= 0 ? line.substring(comma + 1).trim() : "Tanpa Judul";
+            } else if (!line.startsWith("#") && title != null) {
+                String type = detectType(title, group, line);
+                if (forcedType != null && !Item.SERIES.equals(type)) type = forcedType;
+                out.add(new Item(title, group, logo, line, type));
+                title = null;
+                logo = "";
+                if (out.size() >= 8000) break;
+            }
+        }
+        return out;
+    }
+
+    private static String attr(String line, String name) {
+        String key = name + "=\"";
+        int start = line.indexOf(key);
+        if (start < 0) return "";
+        start += key.length();
+        int end = line.indexOf('"', start);
+        return end > start ? line.substring(start, end).trim() : "";
+    }
+
+    private static String detectType(String title, String group, String url) {
+        String g = group.toLowerCase(Locale.ROOT);
+        String t = title.toLowerCase(Locale.ROOT);
+        if (g.contains("series") || g.contains("serial") || t.matches(".*s\\d{1,2}e\\d{1,3}.*")) {
+            return Item.SERIES;
+        }
+        if (g.contains("movie") || g.contains("film") || g.contains("bioskop")) {
+            return Item.MOVIE;
+        }
+        return Item.LIVE;
     }
 }

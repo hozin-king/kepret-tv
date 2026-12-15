@@ -85,10 +85,6 @@ class Data {
         return sb.toString();
     }
 
-    /**
-     * Parse M3U. forcedType memaksa tipe semua item (MOVIE untuk TV MOVIE,
-     * LIVE untuk lainnya); series di TV MOVIE tetap SERIES.
-     */
     static List<Item> parseM3u(String text, String forcedType, String source) {
         List<Item> out = new ArrayList<>();
         if (text == null) return out;
@@ -128,7 +124,8 @@ class Data {
     private static String detectType(String title, String group) {
         String g = group.toLowerCase(Locale.ROOT);
         String t = title.toLowerCase(Locale.ROOT);
-        if (g.contains("series") || g.contains("serial") || t.matches(".*s\\d{1,2}e\\d{1,3}.*")) {
+        if (g.contains("series") || g.contains("serial")
+                || t.matches(".*s[0-9]{1,2}e[0-9]{1,3}.*")) {
             return Item.SERIES;
         }
         if (g.contains("movie") || g.contains("film") || g.contains("bioskop")) {

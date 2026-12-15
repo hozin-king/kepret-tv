@@ -77,7 +77,7 @@ public class PlayerActivity extends Activity {
         currentItem = itemFromExtras("");
         fallbackItem = itemFromExtras("fallback_");
         if (fallbackItem.url == null || fallbackItem.url.isEmpty()) fallbackItem = null;
-        isLive = Data.isLive(currentItem);
+        isLive = !"MOVIE".equals(currentItem.type);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -115,7 +115,7 @@ public class PlayerActivity extends Activity {
     }
 
     private Item itemFromExtras(String prefix) {
-        Item item = new Item(extra(prefix + "title", prefix.isEmpty() ? "Kepret TV" : ""), extra(prefix + "url", ""), extra(prefix + "logo", ""), extra(prefix + "group", ""), extra(prefix + "source", ""), extra(prefix + "referrer", ""), extra(prefix + "userAgent", ""), extra(prefix + "origin", ""), extra(prefix + "licenseKey", ""));
+        Item item = new Item(extra(prefix + "title", prefix.isEmpty() ? "Kepret TV" : ""), extra(prefix + "group", ""), extra(prefix + "logo", ""), extra(prefix + "url", ""), extra(prefix + "type", "LIVE"), extra(prefix + "source", "")); item.referrer = extra(prefix + "referrer", ""); item.userAgent = extra(prefix + "userAgent", ""); item.origin = extra(prefix + "origin", ""); item.licenseKey = extra(prefix + "licenseKey", "");
         
         
         

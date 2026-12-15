@@ -3,6 +3,7 @@ package com.kepret.tv;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -39,6 +40,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -56,10 +58,11 @@ import java.util.concurrent.Executors;
  * horizontal (ALL aktif kuning), area player hitam besar, lalu grid kartu
  * gelap membulat. Tanpa navigasi bawah.
  *
- * Data playlist dimuat OTOMATIS setiap aplikasi dibuka dari GitHub
- * (TV-SPORT.m3u dan TV-MOVIE.m3u yang sudah di-push ke repo ini),
- * bukan katalog contoh dan bukan input manual. Cache lokal ditampilkan
- * lebih dulu agar instan, lalu diperbarui dari GitHub di latar belakang.
+ * Semua playlist dari logs diunduh dan di-host di repo ini, lalu dimuat
+ * OTOMATIS setiap aplikasi dibuka dari GitHub: TV LOKAL, TV SPORT,
+ * TV MOVIE, LIVE EVENT, dan TV SPORT PREMIUM. Bukan katalog contoh dan
+ * bukan input manual. Cache lokal ditampilkan lebih dulu agar instan,
+ * lalu diperbarui dari GitHub di latar belakang.
  *
  * Ringan/tidak lag: grid dan chip memakai RecyclerView (view recycling,
  * hanya kartu yang terlihat yang dibuat), logo dimuat thread pool terbatas
@@ -101,8 +104,11 @@ public class MainActivity extends Activity {
     private ItemAdapter itemAdapter;
     private ChipAdapter chipAdapter;
 
+    private final List<Item> lokalItems = new ArrayList<>();
     private final List<Item> sportItems = new ArrayList<>();
     private final List<Item> movieItems = new ArrayList<>();
+    private final List<Item> eventItems = new ArrayList<>();
+    private final List<Item> premiumItems = new ArrayList<>();
     private final List<Item> allItems = new ArrayList<>();
     private final List<Item> displayed = new ArrayList<>();
     private final List<Item> history = new ArrayList<>();
@@ -120,10 +126,34 @@ public class MainActivity extends Activity {
         return (int) Math.max(8 * 1024 * 1024, Math.min(max, 24 * 1024 * 1024));
     }
 
+    /** Satu playlist dari logs yang di-host di repo ini. */
+    private static class PlaylistSource {
+        final String name;
+        final String url;
+        final String cache;
+        final String type;
+        final List<Item> items;
+        PlaylistSource(String name, String url, String cache, String type, List<Item> items) {
+            this.name = name;
+            this.url = url;
+            this.cache = cache;
+            this.type = type;
+            this.items = items;
+        }
+    }
+
+    private List<PlaylistSource> playlistSources() {
+        return Arrays.asList(
+                new PlaylistSource("TV LOKAL", Data.URL_LOKAL, "tv-lokal.m3u", Item.LIVE, lokalItems),
+                new PlaylistSource("TV SPORT", Data.URL_SPORT, "tv-sport.m3u", Item.LIVE, sportItems),
+                new PlaylistSource("TV MOVIE", Data.URL_MOVIE, "tv-movie.m3u", Item.MOVIE, movieItems),
+                new PlaylistSource("LIVE EVENT", Data.URL_EVENT, "live-event.m3u", Item.LIVE, eventItems),
+                new PlaylistSource("TV SPORT PREMIUM", Data.URL_PREMIUM, "tv-sport-premium.m3u", Item.LIVE, premiumItems));
+    }
+
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("kepret_tv", MODE_PRIVATE);
-        // Playlist manual/katalog lama tidak dipakai lagi: data otomatis dari GitHub.
         prefs.edit().remove("playlist_items").remove("playlist_name")
                 .remove("playlist_url").remove("xtream_server")
                 .remove("xtream_user").remove("xtream_pass").apply();
@@ -145,6 +175,12 @@ public class MainActivity extends Activity {
         if ("FAVORIT".equals(selectedChip) || "RIWAYAT".equals(selectedChip)) {
             renderList(false);
         }
+    }
+
+    @Override public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        adjustPlayerHeight();
+        renderList(false); // jumlah kolom grid menyesuaikan orientasi
     }
 
     @Override public void onBackPressed() {
@@ -182,7 +218,11 @@ public class MainActivity extends Activity {
         };
         play.setOnClickListener(playClick);
         playerFrame.setOnClickListener(playClick);
-        // Area player lebih ringkas di landscape agar grid tetap terlihat.
+        adjustPlayerHeight();
+    }
+
+    private void adjustPlayerHeight() {
+        if (playerFrame == null) return;
         float widthDp = getResources().getDisplayMetrics().widthPixels
                 / getResources().getDisplayMetrics().density;
         float heightDp = getResources().getDisplayMetrics().heightPixels
@@ -248,7 +288,7 @@ public class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable s) {
                 query = s.toString();
                 mainHandler.removeCallbacks(searchRunnable);
-                mainHandler.postDelayed(searchRunnable, 250); // debounce
+                mainHandler.postDelayed(searchRunnable, 250);
             }
         });
     }
@@ -256,63 +296,58 @@ public class MainActivity extends Activity {
     private int spanCount() {
         float widthDp = getResources().getDisplayMetrics().widthPixels
                 / getResources().getDisplayMetrics().density;
-        if (widthDp >= 560) return 5; // grid 5 kolom seperti tangkapan layar
+        if (widthDp >= 560) return 5;
         if (widthDp >= 400) return 4;
         return 3;
     }
 
-    // ---------- Playlist otomatis dari GitHub ----------
+    // ---------- Semua playlist dari logs, otomatis dari GitHub ----------
 
     private void loadPlaylists(boolean force) {
         if (loading) return;
         loading = true;
-        statusText.setText("Memuat playlist dari GitHub...");
+        statusText.setText("Memuat semua playlist dari GitHub...");
+        List<PlaylistSource> sources = playlistSources();
         PLAYLIST_EXECUTOR.execute(() -> {
-            boolean anyNetwork = false;
             if (!force && allItems.isEmpty()) {
-                List<Item> cachedSport = Data.parseM3u(readCache("tv-sport.m3u"), Item.LIVE);
-                List<Item> cachedMovie = Data.parseM3u(readCache("tv-movie.m3u"), Item.MOVIE);
-                if (!cachedSport.isEmpty() || !cachedMovie.isEmpty()) {
+                boolean anyCache = false;
+                List<List<Item>> cached = new ArrayList<>();
+                for (PlaylistSource source : sources) {
+                    List<Item> items = Data.parseM3u(readCache(source.cache), source.type, source.name);
+                    cached.add(items);
+                    if (!items.isEmpty()) anyCache = true;
+                }
+                if (anyCache) {
                     mainHandler.post(() -> {
-                        replaceItems(sportItems, cachedSport);
-                        replaceItems(movieItems, cachedMovie);
-                        mergeAll();
-                        rebuildChips();
-                        renderList(false);
+                        for (int i = 0; i < sources.size(); i++) {
+                            replaceItems(sources.get(i).items, cached.get(i));
+                        }
+                        mergeAll(); rebuildChips(); renderList(false);
                     });
                 }
             }
-            try {
-                String text = Data.fetch(Data.URL_SPORT);
-                List<Item> items = Data.parseM3u(text, Item.LIVE);
-                if (!items.isEmpty()) {
-                    anyNetwork = true;
-                    writeCache("tv-sport.m3u", text);
-                    mainHandler.post(() -> {
-                        replaceItems(sportItems, items);
-                        mergeAll(); rebuildChips(); renderList(false);
-                    });
-                }
-            } catch (Exception ignored) {}
-            try {
-                String text = Data.fetch(Data.URL_MOVIE);
-                List<Item> items = Data.parseM3u(text, Item.MOVIE);
-                if (!items.isEmpty()) {
-                    anyNetwork = true;
-                    writeCache("tv-movie.m3u", text);
-                    mainHandler.post(() -> {
-                        replaceItems(movieItems, items);
-                        mergeAll(); rebuildChips(); renderList(false);
-                    });
-                }
-            } catch (Exception ignored) {}
+            boolean anyNetwork = false;
+            for (PlaylistSource source : sources) {
+                try {
+                    String text = Data.fetch(source.url);
+                    List<Item> items = Data.parseM3u(text, source.type, source.name);
+                    if (!items.isEmpty()) {
+                        anyNetwork = true;
+                        writeCache(source.cache, text);
+                        mainHandler.post(() -> {
+                            replaceItems(source.items, items);
+                            mergeAll(); rebuildChips(); renderList(false);
+                        });
+                    }
+                } catch (Exception ignored) {}
+            }
             boolean success = anyNetwork;
             mainHandler.post(() -> {
                 loading = false;
                 if (success) {
                     prefs.edit().putLong("last_loaded", System.currentTimeMillis()).apply();
                     if (force) Toast.makeText(this,
-                            "Playlist diperbarui dari GitHub", Toast.LENGTH_SHORT).show();
+                            "Semua playlist diperbarui dari GitHub", Toast.LENGTH_SHORT).show();
                 } else if (allItems.isEmpty()) {
                     Toast.makeText(this,
                             "Gagal memuat playlist dari GitHub. Periksa koneksi lalu tekan refresh.",
@@ -330,8 +365,11 @@ public class MainActivity extends Activity {
 
     private void mergeAll() {
         allItems.clear();
+        allItems.addAll(lokalItems);
         allItems.addAll(sportItems);
         allItems.addAll(movieItems);
+        allItems.addAll(eventItems);
+        allItems.addAll(premiumItems);
     }
 
     private String readCache(String name) {
@@ -357,8 +395,11 @@ public class MainActivity extends Activity {
     private void rebuildChips() {
         chips.clear();
         chips.add("ALL");
+        chips.add("TV LOKAL");
         chips.add("TV SPORT");
         chips.add("TV MOVIE");
+        chips.add("LIVE EVENT");
+        chips.add("TV SPORT PREMIUM");
         chips.add("FAVORIT");
         if (!history.isEmpty()) chips.add("RIWAYAT");
         Set<String> groups = new LinkedHashSet<>();
@@ -395,23 +436,29 @@ public class MainActivity extends Activity {
         itemAdapter.notifyDataSetChanged();
         if (scrollTop) recyclerView.scrollToPosition(0);
         emptyText.setVisibility(displayed.isEmpty() ? View.VISIBLE : View.GONE);
-        emptyText.setText(loading ? "Memuat playlist dari GitHub..."
+        emptyText.setText(loading ? "Memuat semua playlist dari GitHub..."
                 : "Tidak ada konten. Tekan tombol refresh untuk memuat ulang dari GitHub.");
         statusText.setText(displayed.size() + " konten \u2022 " + selectedChip
-                + " \u2022 TV SPORT " + sportItems.size()
-                + " \u2022 TV MOVIE " + movieItems.size()
+                + " \u2022 total " + allItems.size()
                 + (loading ? " \u2022 memuat..." : ""));
         if (selectedItem == null && !displayed.isEmpty()) setPreview(displayed.get(0));
     }
 
     private boolean matchesChip(Item item) {
         switch (selectedChip) {
-            case "ALL": return true;
-            case "TV SPORT": return Item.LIVE.equals(item.type);
-            case "TV MOVIE": return !Item.LIVE.equals(item.type);
-            case "FAVORIT": return favorites.contains(item.url);
-            case "RIWAYAT": return true;
-            default: return item.group.equalsIgnoreCase(selectedChip);
+            case "ALL":
+            case "RIWAYAT":
+                return true;
+            case "TV LOKAL":
+            case "TV SPORT":
+            case "TV MOVIE":
+            case "LIVE EVENT":
+            case "TV SPORT PREMIUM":
+                return selectedChip.equalsIgnoreCase(item.source);
+            case "FAVORIT":
+                return favorites.contains(item.url);
+            default:
+                return item.group.equalsIgnoreCase(selectedChip);
         }
     }
 
@@ -426,7 +473,9 @@ public class MainActivity extends Activity {
         playerTitle.setText(item.title);
         String label = Item.LIVE.equals(item.type) ? "LIVE"
                 : Item.SERIES.equals(item.type) ? "SERIES" : "FILM";
-        playerGroup.setText(item.group + " \u2022 " + label);
+        playerGroup.setText(item.group
+                + (item.source.isEmpty() ? "" : " \u2022 " + item.source)
+                + " \u2022 " + label);
         playerLogo.setBackground(placeholder(item.title));
         loadImage(item.logo, playerLogo);
     }
@@ -495,25 +544,26 @@ public class MainActivity extends Activity {
                 : new SimpleDateFormat("dd MMM yyyy HH:mm", new Locale("id", "ID"))
                         .format(new Date(last));
         TextView info = new TextView(this);
-        info.setText("Playlist dimuat otomatis dari GitHub (TV-SPORT.m3u & TV-MOVIE.m3u), "
-                + "tanpa login dan tanpa input manual.\nTV SPORT: " + sportItems.size()
+        info.setText("Semua playlist dari logs dimuat otomatis dari GitHub, tanpa login "
+                + "dan tanpa input manual.\n"
+                + "TV LOKAL: " + lokalItems.size()
+                + " \u2022 TV SPORT: " + sportItems.size()
                 + " \u2022 TV MOVIE: " + movieItems.size()
+                + "\nLIVE EVENT: " + eventItems.size()
+                + " \u2022 TV SPORT PREMIUM: " + premiumItems.size()
                 + "\nTerakhir dimuat: " + lastText);
         info.setTextColor(MUTED);
         info.setTextSize(14);
         info.setPadding(0, dp(10), 0, dp(16));
         settingsContent.addView(info);
 
-        settingsContent.addView(settingButton("\u27F3  Muat ulang playlist dari GitHub", v -> {
+        settingsContent.addView(settingButton("\u27F3  Muat ulang semua playlist dari GitHub", v -> {
             settingsScroll.setVisibility(View.GONE);
             loadPlaylists(true);
         }));
-
-        Switch autoplay = settingSwitch("Putar otomatis saat konten dipilih", "autoplay", true, null);
-        settingsContent.addView(autoplay);
+        settingsContent.addView(settingSwitch("Putar otomatis saat konten dipilih", "autoplay", true, null));
         settingsContent.addView(settingSwitch("Sembunyikan konten dewasa", "hide_adult", true,
                 () -> renderList(false)));
-
         settingsContent.addView(settingButton("Hapus riwayat tontonan", v -> {
             history.clear();
             saveHistory();
@@ -577,7 +627,7 @@ public class MainActivity extends Activity {
             return;
         }
         IMAGE_EXECUTOR.execute(() -> {
-            if (!url.equals(imageView.getTag())) return; // sudah di-recycle
+            if (!url.equals(imageView.getTag())) return;
             try {
                 HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
                 conn.setConnectTimeout(8000);

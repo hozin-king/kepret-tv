@@ -1,6 +1,7 @@
 package com.kepret.tv;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
@@ -8,6 +9,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Rect;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -26,6 +28,10 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.ui.PlayerView;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -41,32 +47,27 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
  * Kepret TV - layar utama ala KOKOTV, ringan dengan RecyclerView.
- *
- * Tata letak (res/layout/activity_main.xml): header logo emas KEPRET TV
- * dengan tombol kuning cari/profil/refresh/pengaturan/power, chip kategori
- * horizontal (ALL aktif kuning), area player hitam besar, lalu grid kartu
- * gelap membulat. Tanpa navigasi bawah.
- *
- * Semua playlist dari logs diunduh dan di-host di repo ini, lalu dimuat
- * OTOMATIS setiap aplikasi dibuka dari GitHub: TV LOKAL, TV SPORT,
- * TV MOVIE, LIVE EVENT, dan TV SPORT PREMIUM. Bukan katalog contoh dan
- * bukan input manual. Cache lokal ditampilkan lebih dulu agar instan,
- * lalu diperbarui dari GitHub di latar belakang.
- *
- * Ringan/tidak lag: grid dan chip memakai RecyclerView (view recycling,
- * hanya kartu yang terlihat yang dibuat), logo dimuat thread pool terbatas
- * dengan cache LRU terbatas memori + downsampling, pencarian di-debounce.
+ * Video diputar langsung di area player (ExoPlayer HLS/DASH/Widevine
+ * dengan header stream playlist). Klik channel yang punya beberapa
+ * sumber memunculkan dialog Pilihan Sumber Siaran (mis. RCTI: V+ / R+);
+ * bila sumber gagal, otomatis mencoba sumber cadangan berikutnya.
+ * Logo memakai fitCenter agar tidak terpotong.
+ * Semua playlist dari logs dimuat otomatis dari GitHub: TV LOKAL,
+ * TV SPORT, TV MOVIE, LIVE EVENT, TV SPORT PREMIUM.
  */
 public class MainActivity extends Activity {
     private static final int BG = Color.parseColor("#050A1F");
@@ -95,8 +96,11 @@ public class MainActivity extends Activity {
     private TextView emptyText;
     private TextView playerTitle;
     private TextView playerGroup;
+    private TextView playerPlay;
     private ImageView playerLogo;
     private View playerFrame;
+    private View playerShade;
+    private PlayerView playerVideo;
     private ScrollView settingsScroll;
     private LinearLayout settingsContent;
     private RecyclerView recyclerView;
@@ -114,11 +118,15 @@ public class MainActivity extends Activity {
     private final List<Item> history = new ArrayList<>();
     private final List<String> chips = new ArrayList<>();
     private final Set<String> favorites = new HashSet<>();
+    private final Set<String> triedUrls = new HashSet<>();
 
     private String selectedChip = "ALL";
     private String query = "";
     private Item selectedItem;
+    private Item playingItem;
+    private ExoPlayer exoPlayer;
     private boolean loading;
+    private boolean wasPlayingBeforePause;
     private final Runnable searchRunnable = () -> renderList(true);
 
     private static int logoCacheSize() {
@@ -126,7 +134,6 @@ public class MainActivity extends Activity {
         return (int) Math.max(8 * 1024 * 1024, Math.min(max, 24 * 1024 * 1024));
     }
 
-    /** Satu playlist dari logs yang di-host di repo ini. */
     private static class PlaylistSource {
         final String name;
         final String url;
@@ -167,20 +174,32 @@ public class MainActivity extends Activity {
         setupSearch();
         rebuildChips();
         renderList(false);
-        loadPlaylists(false); // otomatis, tanpa login dan tanpa input manual
+        loadPlaylists(false);
     }
 
     @Override protected void onResume() {
         super.onResume();
+        if (exoPlayer != null && wasPlayingBeforePause) exoPlayer.play();
         if ("FAVORIT".equals(selectedChip) || "RIWAYAT".equals(selectedChip)) {
             renderList(false);
         }
     }
 
+    @Override protected void onPause() {
+        super.onPause();
+        wasPlayingBeforePause = exoPlayer != null && exoPlayer.isPlaying();
+        if (exoPlayer != null) exoPlayer.pause();
+    }
+
+    @Override protected void onDestroy() {
+        releasePlayer();
+        super.onDestroy();
+    }
+
     @Override public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         adjustPlayerHeight();
-        renderList(false); // jumlah kolom grid menyesuaikan orientasi
+        renderList(false);
     }
 
     @Override public void onBackPressed() {
@@ -202,22 +221,35 @@ public class MainActivity extends Activity {
         emptyText = findViewById(R.id.emptyText);
         playerTitle = findViewById(R.id.playerTitle);
         playerGroup = findViewById(R.id.playerGroup);
+        playerPlay = findViewById(R.id.playerPlay);
         playerLogo = findViewById(R.id.playerLogo);
         playerFrame = findViewById(R.id.playerFrame);
+        playerShade = findViewById(R.id.playerShade);
+        playerVideo = findViewById(R.id.playerVideo);
         settingsScroll = findViewById(R.id.settingsScroll);
         settingsContent = findViewById(R.id.settingsContent);
         recyclerView = findViewById(R.id.recyclerView);
         searchBox.setBackground(rounded(SURFACE, 12, BORDER, 1));
         playerFrame.setBackground(rounded(Color.BLACK, 16, BORDER, 1));
-        TextView play = findViewById(R.id.playerPlay);
-        play.setText("\u25B6  Tonton");
-        play.setBackground(rounded(YELLOW, 22, Color.TRANSPARENT, 0));
-        View.OnClickListener playClick = v -> {
-            if (selectedItem != null) play(selectedItem);
-            else Toast.makeText(this, "Playlist masih dimuat dari GitHub...", Toast.LENGTH_SHORT).show();
-        };
-        play.setOnClickListener(playClick);
+        playerPlay.setText("\u25B6  Tonton");
+        playerPlay.setBackground(rounded(YELLOW, 22, Color.TRANSPARENT, 0));
+        TextView sourceButton = findViewById(R.id.playerSource);
+        sourceButton.setBackground(rounded(Color.parseColor("#CC121A3D"), 22, BORDER, 1));
+        TextView fullscreenButton = findViewById(R.id.playerFullscreen);
+        fullscreenButton.setBackground(rounded(Color.parseColor("#CC121A3D"), 22, BORDER, 1));
+        View.OnClickListener playClick = v -> toggleInlinePlay();
+        playerPlay.setOnClickListener(playClick);
         playerFrame.setOnClickListener(playClick);
+        sourceButton.setOnClickListener(v -> {
+            Item item = playingItem != null ? playingItem : selectedItem;
+            if (item != null) showSourceDialog(item);
+            else Toast.makeText(this, "Playlist masih dimuat...", Toast.LENGTH_SHORT).show();
+        });
+        fullscreenButton.setOnClickListener(v -> {
+            Item item = playingItem != null ? playingItem : selectedItem;
+            if (item != null) openFullscreen(item);
+            else Toast.makeText(this, "Playlist masih dimuat...", Toast.LENGTH_SHORT).show();
+        });
         adjustPlayerHeight();
     }
 
@@ -228,7 +260,7 @@ public class MainActivity extends Activity {
         float heightDp = getResources().getDisplayMetrics().heightPixels
                 / getResources().getDisplayMetrics().density;
         ViewGroup.LayoutParams lp = playerFrame.getLayoutParams();
-        lp.height = dp(widthDp > heightDp ? 150 : 190);
+        lp.height = dp(widthDp > heightDp ? 210 : 230);
         playerFrame.setLayoutParams(lp);
     }
 
@@ -414,7 +446,7 @@ public class MainActivity extends Activity {
     private void selectChip(String label) {
         settingsScroll.setVisibility(View.GONE);
         selectedChip = label;
-        selectedItem = null;
+        if (playingItem == null) selectedItem = null;
         if (chipAdapter != null) chipAdapter.notifyDataSetChanged();
         renderList(true);
     }
@@ -468,6 +500,123 @@ public class MainActivity extends Activity {
                 || s.contains("xxx") || s.contains("porn");
     }
 
+    // ---------- Pilihan Sumber Siaran ----------
+
+    /** Nama dasar channel tanpa penanda sumber/kualitas: RCTI R+ -> RCTI. */
+    private String baseTitle(String title) {
+        String s = title.toUpperCase(Locale.ROOT)
+                .replace("(", " ").replace(")", " ").replace("[", " ").replace("]", " ")
+                .replace("-", " ").replace("_", " ").replace("|", " ");
+        String[] suffixes = {" R+", " V+", " FHD", " UHD", " HD", " SD", " 4K", " PLUS", " LIVE"};
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            s = s.trim();
+            for (String suffix : suffixes) {
+                if (s.endsWith(suffix)) {
+                    s = s.substring(0, s.length() - suffix.length());
+                    changed = true;
+                }
+            }
+        }
+        return s.replaceAll(" +", " ").trim();
+    }
+
+    private String sourceLabel(Item item) {
+        String upper = item.title.toUpperCase(Locale.ROOT);
+        String label;
+        if (upper.contains("R+")) label = "R+";
+        else if (upper.contains("V+")) label = "V+";
+        else label = item.source.isEmpty() ? item.group : item.source;
+        String format = item.url.toLowerCase(Locale.ROOT).contains(".mpd") ? "DASH" : "HLS";
+        return label + " \u2022 " + item.source + " \u2022 " + format;
+    }
+
+    private List<Item> findAlternatives(Item item) {
+        String base = baseTitle(item.title);
+        Map<String, Item> byUrl = new LinkedHashMap<>();
+        byUrl.put(item.url, item);
+        for (Item candidate : allItems) {
+            if (baseTitle(candidate.title).equals(base)) {
+                byUrl.putIfAbsent(candidate.url, candidate);
+            }
+        }
+        List<Item> alternatives = new ArrayList<>(byUrl.values());
+        alternatives.sort(Comparator.comparing(this::sourceLabel));
+        if (alternatives.size() > 12) alternatives = alternatives.subList(0, 12);
+        return alternatives;
+    }
+
+    private void chooseSourceOrPlay(Item item) {
+        List<Item> alternatives = findAlternatives(item);
+        if (alternatives.size() > 1 && Item.LIVE.equals(item.type)) {
+            showSourceDialog(item, alternatives);
+        } else {
+            triedUrls.clear();
+            playInline(item);
+        }
+    }
+
+    private void showSourceDialog(Item item) {
+        showSourceDialog(item, findAlternatives(item));
+    }
+
+    private void showSourceDialog(Item item, List<Item> alternatives) {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(18), dp(16), dp(18), dp(12));
+        content.setBackgroundColor(BG);
+        TextView title = new TextView(this);
+        title.setText("Pilihan Sumber Siaran");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(19);
+        title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
+        content.addView(title);
+        TextView subtitle = new TextView(this);
+        subtitle.setText(baseTitle(item.title));
+        subtitle.setTextColor(GOLD);
+        subtitle.setTextSize(14);
+        subtitle.setPadding(0, dp(4), 0, dp(12));
+        content.addView(subtitle);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(rows);
+        content.addView(scroll);
+
+        AlertDialog dialog = new AlertDialog.Builder(this).setView(content).create();
+        for (Item alternative : alternatives) {
+            boolean current = playingItem != null && playingItem.url.equals(alternative.url);
+            TextView row = new TextView(this);
+            row.setText(sourceLabel(alternative) + "\n" + alternative.title
+                    + " \u2022 " + alternative.group);
+            row.setTextColor(current ? Color.BLACK : Color.WHITE);
+            row.setTextSize(15);
+            row.setPadding(dp(16), dp(13), dp(16), dp(13));
+            row.setBackground(rounded(current ? YELLOW : SURFACE, 12,
+                    current ? Color.TRANSPARENT : BORDER, current ? 0 : 1));
+            row.setClickable(true);
+            row.setFocusable(true);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = dp(8);
+            row.setLayoutParams(lp);
+            row.setOnClickListener(v -> {
+                dialog.dismiss();
+                triedUrls.clear();
+                playInline(alternative);
+            });
+            rows.addView(row);
+        }
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(BG));
+        }
+        dialog.show();
+    }
+
+    // ---------- Video langsung di area player ----------
+
     private void setPreview(Item item) {
         selectedItem = item;
         playerTitle.setText(item.title);
@@ -476,22 +625,123 @@ public class MainActivity extends Activity {
         playerGroup.setText(item.group
                 + (item.source.isEmpty() ? "" : " \u2022 " + item.source)
                 + " \u2022 " + label);
-        playerLogo.setBackground(placeholder(item.title));
-        loadImage(item.logo, playerLogo);
+        if (playingItem == null) {
+            playerLogo.setVisibility(View.VISIBLE);
+            playerLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            playerLogo.setBackground(placeholder(item.title));
+            loadImage(item.logo, playerLogo);
+        }
     }
 
-    private void play(Item item) {
+    private void toggleInlinePlay() {
+        if (exoPlayer != null && playingItem != null) {
+            if (exoPlayer.isPlaying()) {
+                exoPlayer.pause();
+                playerPlay.setText("\u25B6  Tonton");
+            } else {
+                exoPlayer.play();
+                playerPlay.setText("\u275A\u275A  Jeda");
+            }
+        } else if (selectedItem != null) {
+            chooseSourceOrPlay(selectedItem);
+        } else {
+            Toast.makeText(this, "Playlist masih dimuat dari GitHub...", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void playInline(Item item) {
+        selectedItem = item;
+        playingItem = item;
+        triedUrls.add(item.url);
+        addHistory(item);
+        setPreview(item);
+        releasePlayer();
+        exoPlayer = KepretPlayer.create(this, item);
+        playerVideo.setPlayer(exoPlayer);
+        playerVideo.setVisibility(View.VISIBLE);
+        playerLogo.setVisibility(View.GONE);
+        playerShade.setVisibility(View.GONE);
+        playerPlay.setText("\u275A\u275A  Jeda");
+        playerGroup.setText("Memuat siaran " + sourceLabel(item) + "...");
+        exoPlayer.addListener(new Player.Listener() {
+            @Override public void onPlaybackStateChanged(int state) {
+                if (playingItem != item) return;
+                if (state == Player.STATE_READY) {
+                    playerGroup.setText(item.group + " \u2022 " + sourceLabel(item));
+                } else if (state == Player.STATE_BUFFERING) {
+                    playerGroup.setText("Memuat siaran " + sourceLabel(item) + "...");
+                } else if (state == Player.STATE_ENDED) {
+                    playerPlay.setText("\u25B6  Tonton");
+                }
+            }
+
+            @Override public void onPlayerError(PlaybackException error) {
+                if (playingItem == item) handleInlineError(item);
+            }
+        });
+        exoPlayer.setPlayWhenReady(true);
+        exoPlayer.prepare();
+    }
+
+    private void handleInlineError(Item failed) {
+        for (Item alternative : findAlternatives(failed)) {
+            if (!triedUrls.contains(alternative.url)) {
+                Toast.makeText(this, "Sumber " + sourceLabel(failed)
+                        + " gagal, mencoba " + sourceLabel(alternative) + "...",
+                        Toast.LENGTH_LONG).show();
+                playInline(alternative);
+                return;
+            }
+        }
+        Toast.makeText(this, "Gagal memutar " + failed.title
+                + ". Coba pilihan sumber lain.", Toast.LENGTH_LONG).show();
+        releasePlayer();
+        playingItem = null;
+        playerVideo.setVisibility(View.GONE);
+        playerShade.setVisibility(View.VISIBLE);
+        playerPlay.setText("\u25B6  Tonton");
+        setPreview(failed);
+    }
+
+    private void releasePlayer() {
+        if (exoPlayer != null) {
+            exoPlayer.release();
+            exoPlayer = null;
+        }
+        if (playerVideo != null) playerVideo.setPlayer(null);
+    }
+
+    private void addHistory(Item item) {
         history.removeIf(h -> h.url.equals(item.url));
         history.add(0, item);
         while (history.size() > 30) history.remove(history.size() - 1);
         saveHistory();
+    }
+
+    private void openFullscreen(Item item) {
+        if (exoPlayer != null) exoPlayer.pause();
         Intent intent = new Intent(this, PlayerActivity.class);
-        intent.putExtra("title", item.title);
-        intent.putExtra("group", item.group);
-        intent.putExtra("logo", item.logo);
-        intent.putExtra("url", item.url);
-        intent.putExtra("type", item.type);
+        putItemExtras(intent, "", item);
+        for (Item alternative : findAlternatives(item)) {
+            if (!alternative.url.equals(item.url)) {
+                putItemExtras(intent, "fallback_", alternative);
+                break;
+            }
+        }
         startActivity(intent);
+    }
+
+    private void putItemExtras(Intent intent, String prefix, Item item) {
+        intent.putExtra(prefix + "title", item.title);
+        intent.putExtra(prefix + "group", item.group);
+        intent.putExtra(prefix + "logo", item.logo);
+        intent.putExtra(prefix + "url", item.url);
+        intent.putExtra(prefix + "type", item.type);
+        intent.putExtra(prefix + "source", item.source);
+        intent.putExtra(prefix + "referrer", item.referrer);
+        intent.putExtra(prefix + "userAgent", item.userAgent);
+        intent.putExtra(prefix + "origin", item.origin);
+        intent.putExtra(prefix + "licenseKey", item.licenseKey);
     }
 
     private void toggleFavorite(Item item, int position) {
@@ -545,7 +795,8 @@ public class MainActivity extends Activity {
                         .format(new Date(last));
         TextView info = new TextView(this);
         info.setText("Semua playlist dari logs dimuat otomatis dari GitHub, tanpa login "
-                + "dan tanpa input manual.\n"
+                + "dan tanpa input manual. Video diputar langsung di area player; "
+                + "klik channel untuk Pilihan Sumber Siaran.\n"
                 + "TV LOKAL: " + lokalItems.size()
                 + " \u2022 TV SPORT: " + sportItems.size()
                 + " \u2022 TV MOVIE: " + movieItems.size()
@@ -577,7 +828,7 @@ public class MainActivity extends Activity {
         }));
 
         TextView about = new TextView(this);
-        about.setText("Kepret TV 1.1.0 \u2022 RecyclerView \u2022 tanpa login");
+        about.setText("Kepret TV 1.1.1 \u2022 RecyclerView \u2022 ExoPlayer \u2022 tanpa login");
         about.setTextColor(MUTED);
         about.setTextSize(13);
         about.setPadding(0, dp(18), 0, dp(24));
@@ -632,7 +883,7 @@ public class MainActivity extends Activity {
                 HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
                 conn.setConnectTimeout(8000);
                 conn.setReadTimeout(12000);
-                conn.setRequestProperty("User-Agent", "KepretTV/1.1.0");
+                conn.setRequestProperty("User-Agent", "KepretTV/1.1.1");
                 byte[] bytes;
                 try (InputStream in = conn.getInputStream()) {
                     ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -772,10 +1023,9 @@ public class MainActivity extends Activity {
             holder.heart.setTextColor(favorite ? RED : MUTED);
             holder.heart.setOnClickListener(v ->
                     toggleFavorite(item, holder.getBindingAdapterPosition()));
-            int pad = live ? dp(6) : 0;
+            int pad = dp(10);
             holder.logo.setPadding(pad, pad, pad, pad);
-            holder.logo.setScaleType(live
-                    ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
+            holder.logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
             holder.logo.setBackground(placeholder(item.title));
             loadImage(item.logo, holder.logo);
             holder.itemView.setContentDescription(item.title);
@@ -784,7 +1034,7 @@ public class MainActivity extends Activity {
             holder.itemView.setScaleY(1f);
             holder.itemView.setOnClickListener(v -> {
                 setPreview(item);
-                play(item);
+                chooseSourceOrPlay(item);
             });
             holder.itemView.setOnLongClickListener(v -> {
                 toggleFavorite(item, holder.getBindingAdapterPosition());
@@ -794,7 +1044,7 @@ public class MainActivity extends Activity {
                 v.setBackground(cardBackground(hasFocus));
                 v.setScaleX(hasFocus ? 1.03f : 1f);
                 v.setScaleY(hasFocus ? 1.03f : 1f);
-                if (hasFocus) setPreview(item);
+                if (hasFocus && playingItem == null) setPreview(item);
             });
         }
 

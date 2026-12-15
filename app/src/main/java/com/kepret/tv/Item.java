@@ -20,24 +20,31 @@ public class Item {
     public String logo;
     public String url;
     public String type;
+    /** Playlist asal: TV LOKAL, TV SPORT, TV MOVIE, LIVE EVENT, TV SPORT PREMIUM. */
+    public String source;
 
     public Item(String title, String group, String logo, String url, String type) {
+        this(title, group, logo, url, type, "");
+    }
+
+    public Item(String title, String group, String logo, String url, String type, String source) {
         this.title = title == null || title.trim().isEmpty() ? "Tanpa Judul" : title.trim();
         this.group = group == null || group.trim().isEmpty() ? "Umum" : group.trim();
         this.logo = logo == null ? "" : logo.trim();
         this.url = url == null ? "" : url.trim();
         this.type = type == null ? LIVE : type;
+        this.source = source == null ? "" : source.trim();
     }
 
     public String encode() {
         return clean(title) + "\t" + clean(group) + "\t" + clean(logo) + "\t"
-                + clean(url) + "\t" + clean(type);
+                + clean(url) + "\t" + clean(type) + "\t" + clean(source);
     }
 
     public static Item decode(String line) {
         String[] p = line.split("\t", -1);
         if (p.length < 5) return null;
-        return new Item(p[0], p[1], p[2], p[3], p[4]);
+        return new Item(p[0], p[1], p[2], p[3], p[4], p.length > 5 ? p[5] : "");
     }
 
     private static String clean(String s) {
@@ -47,14 +54,19 @@ public class Item {
 
 /**
  * Parser dan pengunduh playlist M3U Kepret TV.
- * Data selalu berasal dari playlist GitHub yang sudah di-push ke repo ini
- * (TV-SPORT.m3u dan TV-MOVIE.m3u), bukan katalog contoh.
+ * Semua playlist dari logs diunduh dan di-host di repo ini oleh workflow
+ * update-playlists.yml, lalu dimuat otomatis dari GitHub:
+ * TV LOKAL, TV SPORT, TV MOVIE, LIVE EVENT, TV SPORT PREMIUM.
+ * Bukan katalog contoh dan bukan input manual.
  */
 class Data {
-    static final String URL_SPORT =
-            "https://raw.githubusercontent.com/hozin-king/kepret-tv/main/TV-SPORT.m3u";
-    static final String URL_MOVIE =
-            "https://raw.githubusercontent.com/hozin-king/kepret-tv/main/TV-MOVIE.m3u";
+    private static final String RAW =
+            "https://raw.githubusercontent.com/hozin-king/kepret-tv/main/";
+    static final String URL_LOKAL = RAW + "TV-LOKAL.m3u";
+    static final String URL_SPORT = RAW + "TV-SPORT.m3u";
+    static final String URL_MOVIE = RAW + "TV-MOVIE.m3u";
+    static final String URL_EVENT = RAW + "LIVE-EVENT.m3u";
+    static final String URL_PREMIUM = RAW + "TV-SPORT-PREMIUM.m3u";
 
     /** Unduh teks playlist. Dipanggil dari thread latar. */
     static String fetch(String address) throws Exception {
@@ -74,10 +86,10 @@ class Data {
     }
 
     /**
-     * Parse M3U. forcedType memaksa tipe semua item (LIVE untuk TV SPORT,
-     * MOVIE untuk TV MOVIE); series di TV MOVIE tetap SERIES.
+     * Parse M3U. forcedType memaksa tipe semua item (MOVIE untuk TV MOVIE,
+     * LIVE untuk lainnya); series di TV MOVIE tetap SERIES.
      */
-    static List<Item> parseM3u(String text, String forcedType) {
+    static List<Item> parseM3u(String text, String forcedType, String source) {
         List<Item> out = new ArrayList<>();
         if (text == null) return out;
         String title = null, group = "Umum", logo = "";
@@ -88,16 +100,14 @@ class Data {
                 group = attr(line, "group-title");
                 if (group.isEmpty()) group = "Umum";
                 logo = attr(line, "tvg-logo");
-                // Judul = teks sesudah koma pertama setelah atribut terakhir,
-                // supaya judul yang mengandung koma tidak terpotong.
                 int quote = line.lastIndexOf('"');
                 int comma = line.indexOf(',', Math.max(quote, 0));
                 if (comma < 0) comma = line.lastIndexOf(',');
                 title = comma >= 0 ? line.substring(comma + 1).trim() : "Tanpa Judul";
             } else if (!line.startsWith("#") && title != null) {
-                String type = detectType(title, group, line);
+                String type = detectType(title, group);
                 if (forcedType != null && !Item.SERIES.equals(type)) type = forcedType;
-                out.add(new Item(title, group, logo, line, type));
+                out.add(new Item(title, group, logo, line, type, source));
                 title = null;
                 logo = "";
                 if (out.size() >= 8000) break;
@@ -115,7 +125,7 @@ class Data {
         return end > start ? line.substring(start, end).trim() : "";
     }
 
-    private static String detectType(String title, String group, String url) {
+    private static String detectType(String title, String group) {
         String g = group.toLowerCase(Locale.ROOT);
         String t = title.toLowerCase(Locale.ROOT);
         if (g.contains("series") || g.contains("serial") || t.matches(".*s\\d{1,2}e\\d{1,3}.*")) {

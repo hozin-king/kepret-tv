@@ -31,22 +31,22 @@ jobs:
         run: gradle assembleDebug --stacktrace
 
       - name: Siapkan file APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk KepretTV-v1.1.1.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk KepretTV-v1.1.2.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KepretTV-v1.1.1
-          path: KepretTV-v1.1.1.apk
+          name: KepretTV-v1.1.2
+          path: KepretTV-v1.1.2.apk
 
       - name: Terbitkan ke GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          NOTES="Kepret TV v1.1.1 - Video langsung diputar di area player. Klik channel untuk Pilihan Sumber Siaran (mis. RCTI: V+ / R+), sumber gagal otomatis mencoba cadangan. Perbaikan pemutaran RCTI R+: header referrer/user-agent playlist dibaca, ExoPlayer HLS/DASH/Widevine. Logo tidak terpotong (fitCenter). RecyclerView ringan, UI ala KOKOTV, semua playlist dari logs otomatis: TV LOKAL, TV SPORT, TV MOVIE, LIVE EVENT, TV SPORT PREMIUM. Tanpa login. Unduh KepretTV-v1.1.1.apk lalu instal."
-          if gh release view v1.1.1 >/dev/null 2>&1; then
-            gh release upload v1.1.1 KepretTV-v1.1.1.apk --clobber
-            gh release edit v1.1.1 --title "Kepret TV v1.1.1" --notes "$NOTES"
+          NOTES="Kepret TV v1.1.2 - UI player ala tangkapan layar KOKOTV: video di tengah, label kuning (mis. LIVE EVENT), kontrol bawah kunci, suara, sebelumnya, pause kuning besar, berikutnya, layar penuh, PiP, HQ, grid 5 kolom kartu aktif berbingkai kuning. Tombol HQ membuka Pengaturan Pemutar: Resolusi, Audio, Subtitle, Rasio Aspek. Video langsung di area player, Pilihan Sumber Siaran (mis. RCTI V+/R+), RCTI R+ diperbaiki, logo tidak terpotong, RecyclerView ringan, semua playlist dari logs otomatis dari GitHub: TV LOKAL, TV SPORT, TV MOVIE, LIVE EVENT, TV SPORT PREMIUM. Tanpa login. Unduh KepretTV-v1.1.2.apk lalu instal."
+          if gh release view v1.1.2 >/dev/null 2>&1; then
+            gh release upload v1.1.2 KepretTV-v1.1.2.apk --clobber
+            gh release edit v1.1.2 --title "Kepret TV v1.1.2" --notes "$NOTES"
           else
-            gh release create v1.1.1 KepretTV-v1.1.1.apk --title "Kepret TV v1.1.1" --notes "$NOTES"
+            gh release create v1.1.2 KepretTV-v1.1.2.apk --title "Kepret TV v1.1.2" --notes "$NOTES"
           fi

@@ -1,74 +1,81 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Tata letak layar utama Kepret TV ala tangkapan layar KOKOTV: header logo emas + tombol kuning, chip kategori, area player hitam besar dengan video di tengah, label kuning kategori, kontrol bawah (kunci, suara, sebelumnya, pause kuning besar, berikutnya, layar penuh, PiP, HQ), grid RecyclerView 5 kolom. Logo fitCenter agar tidak terpotong. Tanpa navigasi bawah. -->
+<!-- Layar utama Kepret TV: header ringkas, pemilih SUMBER playlist, chip kategori, player overlay, grid 5 kolom portrait. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#050A1F"
+    android:background="#07101F"
     android:orientation="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="52dp"
+        android:background="#0B1220"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="14dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="6dp">
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp">
 
         <ImageView
-            android:layout_width="42dp"
-            android:layout_height="42dp"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
             android:contentDescription="Logo Kepret TV"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_kepret_logo" />
 
         <TextView
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:layout_weight="1"
+            android:layout_marginStart="6dp"
+            android:ellipsize="none"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:singleLine="true"
             android:text="KEPRET TV"
             android:textColor="#FFC400"
-            android:textSize="24sp"
+            android:textSize="19sp"
             android:textStyle="bold" />
 
-        <Button
-            android:id="@+id/btnSearch"
-            style="@style/KepretHeaderButton"
-            android:text="Cari" />
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
 
-        <Button
-            android:id="@+id/btnProfile"
-            style="@style/KepretHeaderButton"
-            android:text="Profil" />
-
-        <Button
-            android:id="@+id/btnRefresh"
-            style="@style/KepretHeaderButton"
-            android:text="Muat Ulang" />
-
-        <Button
-            android:id="@+id/btnSettings"
-            style="@style/KepretHeaderButton"
-            android:text="Pengaturan" />
-
-        <Button
-            android:id="@+id/btnPower"
-            style="@style/KepretHeaderButton"
-            android:text="Keluar" />
+        <Button android:id="@+id/btnSearch" style="@style/KepretHeaderButton" android:contentDescription="Cari" />
+        <Button android:id="@+id/btnProfile" style="@style/KepretHeaderButton" android:contentDescription="Profil" />
+        <Button android:id="@+id/btnRefresh" style="@style/KepretHeaderButton" android:contentDescription="Muat ulang" />
+        <Button android:id="@+id/btnSettings" style="@style/KepretHeaderButton" android:contentDescription="Pengaturan" />
+        <Button android:id="@+id/btnPower" style="@style/KepretHeaderButton" android:contentDescription="Keluar" />
     </LinearLayout>
+
+    <Button
+        android:id="@+id/playerSource"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_marginStart="10dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginEnd="10dp"
+        android:layout_marginBottom="2dp"
+        android:background="@drawable/bg_source_selector"
+        android:gravity="center"
+        android:minWidth="0dp"
+        android:minHeight="0dp"
+        android:padding="0dp"
+        android:text="SUMBER: TV LOKAL"
+        android:textAllCaps="false"
+        android:textColor="#FFFFFF"
+        android:textSize="13sp"
+        android:textStyle="bold" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/chipList"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="42dp"
         android:clipToPadding="false"
-        android:paddingStart="10dp"
-        android:paddingTop="2dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="8dp" />
+        android:paddingStart="8dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="4dp" />
 
     <LinearLayout
         android:id="@+id/searchBar"
@@ -76,15 +83,15 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp"
-        android:paddingBottom="8dp"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="6dp"
         android:visibility="gone">
 
         <EditText
             android:id="@+id/searchInput"
             android:layout_width="0dp"
-            android:layout_height="46dp"
+            android:layout_height="44dp"
             android:layout_weight="1"
             android:background="#101A3A"
             android:hint="Cari channel atau film..."
@@ -99,17 +106,16 @@
         <Button
             android:id="@+id/btnSearchClose"
             android:layout_width="wrap_content"
-            android:layout_height="46dp"
+            android:layout_height="44dp"
             android:layout_marginStart="8dp"
+            android:minWidth="0dp"
             android:text="Tutup" />
     </LinearLayout>
 
     <FrameLayout
         android:id="@+id/playerFrame"
         android:layout_width="match_parent"
-        android:layout_height="230dp"
-        android:layout_marginStart="14dp"
-        android:layout_marginEnd="14dp"
+        android:layout_height="210dp"
         android:background="#000000">
 
         <androidx.media3.ui.PlayerView
@@ -125,10 +131,9 @@
             android:id="@+id/playerLogo"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:adjustViewBounds="false"
             android:contentDescription="Logo channel"
-            android:padding="28dp"
-            android:scaleType="fitCenter" />
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/playerBadge"
@@ -136,122 +141,51 @@
             android:layout_height="wrap_content"
             android:layout_gravity="top|start"
             android:layout_margin="10dp"
-            android:background="#FFC400"
-            android:paddingStart="10dp"
+            android:background="@drawable/bg_badge_yellow"
+            android:paddingStart="9dp"
             android:paddingTop="3dp"
-            android:paddingEnd="10dp"
+            android:paddingEnd="9dp"
             android:paddingBottom="3dp"
-            android:text="LIVE"
             android:textColor="#111111"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
-        <Button
-            android:id="@+id/playerSource"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:layout_gravity="top|end"
-            android:layout_margin="10dp"
-            android:minWidth="0dp"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="Sumber"
-            android:textAllCaps="false" />
+        <TextView android:id="@+id/playerTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone" />
+        <TextView android:id="@+id/playerGroup" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone" />
 
         <LinearLayout
+            android:id="@+id/controlsOverlay"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="64dp"
             android:layout_gravity="bottom"
-            android:background="#B3000000"
-            android:orientation="vertical"
-            android:paddingStart="14dp"
-            android:paddingTop="6dp"
-            android:paddingEnd="14dp"
-            android:paddingBottom="8dp">
+            android:background="@drawable/bg_controls_gradient"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp">
 
-            <TextView
-                android:id="@+id/playerTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Pilih channel untuk menonton"
-                android:textColor="#FFFFFF"
-                android:textSize="18sp"
+            <Button android:id="@+id/btnLock" style="@style/KepretPlayerButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp" android:layout_weight="1" android:background="@drawable/bg_control_circle" android:contentDescription="Kunci kontrol" />
+            <Button android:id="@+id/btnVolume" style="@style/KepretPlayerButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp" android:layout_weight="1" android:background="@drawable/bg_control_circle" android:contentDescription="Suara" />
+            <Button android:id="@+id/btnPrev" style="@style/KepretPlayerButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp" android:layout_weight="1" android:background="@drawable/bg_control_circle" android:contentDescription="Channel sebelumnya" />
+            <Button
+                android:id="@+id/btnPlayPause"
+                android:layout_width="54dp"
+                android:layout_height="54dp"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/bg_play_circle"
+                android:contentDescription="Putar atau jeda"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:textColor="#111111"
+                android:textSize="22sp"
                 android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/playerGroup"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Playlist dimuat otomatis dari GitHub"
-                android:textColor="#FFC400"
-                android:textSize="13sp" />
-
-            <LinearLayout
-                android:id="@+id/playerControls"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:gravity="center"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/btnLock"
-                    style="@style/KepretPlayerButton"
-                    android:contentDescription="Kunci kontrol" />
-
-                <Button
-                    android:id="@+id/btnVolume"
-                    style="@style/KepretPlayerButton"
-                    android:contentDescription="Suara" />
-
-                <Button
-                    android:id="@+id/btnPrev"
-                    style="@style/KepretPlayerButton"
-                    android:contentDescription="Channel sebelumnya" />
-
-                <Button
-                    android:id="@+id/btnPlayPause"
-                    android:layout_width="58dp"
-                    android:layout_height="58dp"
-                    android:layout_marginStart="6dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="#FFC400"
-                    android:contentDescription="Putar atau jeda"
-                    android:minWidth="0dp"
-                    android:minHeight="0dp"
-                    android:padding="0dp"
-                    android:textColor="#111111"
-                    android:textSize="24sp"
-                    android:textStyle="bold" />
-
-                <Button
-                    android:id="@+id/btnNext"
-                    style="@style/KepretPlayerButton"
-                    android:contentDescription="Channel berikutnya" />
-
-                <Button
-                    android:id="@+id/playerFullscreen"
-                    style="@style/KepretPlayerButton"
-                    android:contentDescription="Layar penuh" />
-
-                <Button
-                    android:id="@+id/btnPip"
-                    style="@style/KepretPlayerButton"
-                    android:text="PiP"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <Button
-                    android:id="@+id/btnQuality"
-                    style="@style/KepretPlayerButton"
-                    android:text="HQ"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
+            <Button android:id="@+id/btnNext" style="@style/KepretPlayerButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp" android:layout_weight="1" android:background="@drawable/bg_control_circle" android:contentDescription="Channel berikutnya" />
+            <Button android:id="@+id/playerFullscreen" style="@style/KepretPlayerButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp" android:layout_weight="1" android:background="@drawable/bg_control_circle" android:contentDescription="Layar penuh" />
+            <Button android:id="@+id/btnPip" style="@style/KepretPlayerButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp" android:layout_weight="1" android:background="@drawable/bg_control_circle" android:text="PiP" android:textSize="12sp" android:textStyle="bold" />
+            <Button android:id="@+id/btnQuality" style="@style/KepretPlayerButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp" android:layout_weight="1" android:background="@drawable/bg_control_circle" android:text="HQ" android:textSize="12sp" android:textStyle="bold" />
         </LinearLayout>
     </FrameLayout>
 
@@ -259,13 +193,13 @@
         android:id="@+id/statusText"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingStart="14dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="14dp"
-        android:paddingBottom="4dp"
-        android:text="Memuat playlist dari GitHub..."
+        android:paddingStart="10dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="2dp"
+        android:text="Memuat playlist..."
         android:textColor="#C7D2F0"
-        android:textSize="14sp" />
+        android:textSize="12sp" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/gridList"
@@ -273,8 +207,8 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:clipToPadding="false"
-        android:paddingStart="8dp"
+        android:paddingStart="6dp"
         android:paddingTop="4dp"
-        android:paddingEnd="8dp"
-        android:paddingBottom="12dp" />
+        android:paddingEnd="6dp"
+        android:paddingBottom="10dp" />
 </LinearLayout>

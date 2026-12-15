@@ -2,35 +2,35 @@
 <resources>
     <string name="app_name">Kepret TV</string>
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0B0B12</item>
-        <item name="android:statusBarColor">#0B0B12</item>
-        <item name="android:navigationBarColor">#0B0B12</item>
-        <item name="android:colorAccent">#FF6B00</item>
+        <item name="android:windowBackground">#07101F</item>
+        <item name="android:statusBarColor">#07101F</item>
+        <item name="android:navigationBarColor">#07101F</item>
+        <item name="android:colorAccent">#FFC400</item>
         <item name="android:textColorPrimary">#FFFFFF</item>
         <item name="android:fontFamily">sans</item>
     </style>
     <style name="KepretHeaderButton">
-        <item name="android:layout_width">48dp</item>
-        <item name="android:layout_height">48dp</item>
-        <item name="android:layout_marginStart">8dp</item>
-        <item name="android:background">#FFC400</item>
+        <item name="android:layout_width">36dp</item>
+        <item name="android:layout_height">36dp</item>
+        <item name="android:layout_marginStart">6dp</item>
+        <item name="android:background">@drawable/bg_header_btn</item>
         <item name="android:minWidth">0dp</item>
         <item name="android:minHeight">0dp</item>
         <item name="android:padding">0dp</item>
+        <item name="android:stateListAnimator">@null</item>
         <item name="android:textColor">#111111</item>
-        <item name="android:textSize">20sp</item>
+        <item name="android:textSize">17sp</item>
         <item name="android:textStyle">bold</item>
     </style>
     <style name="KepretPlayerButton">
-        <item name="android:layout_width">46dp</item>
-        <item name="android:layout_height">46dp</item>
-        <item name="android:layout_marginStart">2dp</item>
-        <item name="android:layout_marginEnd">2dp</item>
-        <item name="android:background">#26304D</item>
+        <item name="android:layout_width">40dp</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:background">@drawable/bg_control_circle</item>
         <item name="android:minWidth">0dp</item>
         <item name="android:minHeight">0dp</item>
         <item name="android:padding">0dp</item>
+        <item name="android:stateListAnimator">@null</item>
         <item name="android:textColor">#FFFFFF</item>
-        <item name="android:textSize">19sp</item>
+        <item name="android:textSize">17sp</item>
     </style>
 </resources>

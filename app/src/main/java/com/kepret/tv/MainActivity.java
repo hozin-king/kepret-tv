@@ -109,7 +109,7 @@ public class MainActivity extends Activity {
     private Button playerSource;
     private SharedPreferences prefs;
 
-    private String selectedCategory = "ALL";
+    private String selectedCategory = "ALL";     private String selectedSource = "TV LOKAL";     private View controlsOverlay;     private final Runnable hideControlsRunnable = () -> { if (controlsOverlay != null) controlsOverlay.setVisibility(View.GONE); };
     private String query = "";
     private Item selectedItem;
     private Item playingItem;
@@ -135,7 +135,7 @@ public class MainActivity extends Activity {
         playerFrame = findViewById(R.id.playerFrame);
         playerVideo = findViewById(R.id.playerVideo);
         playerLogo = findViewById(R.id.playerLogo);
-        playerBadge = findViewById(R.id.playerBadge);
+        playerBadge = findViewById(R.id.playerBadge); controlsOverlay = findViewById(R.id.controlsOverlay);
         playerTitle = findViewById(R.id.playerTitle);
         playerGroup = findViewById(R.id.playerGroup);
         btnLock = findViewById(R.id.btnLock);
@@ -146,7 +146,7 @@ public class MainActivity extends Activity {
         playerFullscreen = findViewById(R.id.playerFullscreen);
         btnPip = findViewById(R.id.btnPip);
         btnQuality = findViewById(R.id.btnQuality);
-        playerSource = findViewById(R.id.playerSource);
+        playerSource = findViewById(R.id.playerSource); updateSourceSelectorLabel(); showControlsTemporarily();
 
         setHeaderIcons();
         setPlayerIcons();
@@ -195,9 +195,9 @@ public class MainActivity extends Activity {
 
     private int gridColumns() {
         int widthDp = getResources().getConfiguration().screenWidthDp;
-        if (widthDp >= 560) return 5;
-        if (widthDp >= 400) return 4;
-        return 3;
+        if (getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) return Math.max(5, widthDp / 110);
+        return 5;
+        // portrait selalu 5 kolom
     }
 
     private void setupActions() {
@@ -230,7 +230,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnProfile).setOnClickListener(v -> showProfile());
         findViewById(R.id.btnSettings).setOnClickListener(v -> showSettings());
         findViewById(R.id.btnPower).setOnClickListener(v -> finish());
-        playerFrame.setOnClickListener(v -> toggleInlinePlayback());
+        playerFrame.setOnClickListener(v -> { if (controlsOverlay != null && controlsOverlay.getVisibility() == View.VISIBLE) { mainHandler.removeCallbacks(hideControlsRunnable); controlsOverlay.setVisibility(View.GONE); } else showControlsTemporarily(); });
         btnPlayPause.setOnClickListener(v -> toggleInlinePlayback());
         btnPrev.setOnClickListener(v -> playRelative(-1));
         btnNext.setOnClickListener(v -> playRelative(1));
@@ -240,8 +240,8 @@ public class MainActivity extends Activity {
         btnQuality.setOnClickListener(v -> PlayerSettings.show(this, exoPlayer, playerVideo));
         playerSource.setOnClickListener(v -> {
             Item item = playingItem != null ? playingItem : selectedItem;
-            if (item == null) toast("Pilih channel dulu");
-            else showSourceChooser(item);
+            updateSourceSelectorLabel();
+            showSourceSelector();
         });
         playerFullscreen.setOnClickListener(v -> openFullscreen());
     }
@@ -257,7 +257,7 @@ public class MainActivity extends Activity {
         playerFullscreen.setEnabled(enabled);
         btnPip.setEnabled(enabled);
         btnQuality.setEnabled(enabled);
-        playerSource.setEnabled(enabled);
+        // pemilih SUMBER tetap aktif saat kontrol dikunci
         toast(controlsLocked ? "Kontrol dikunci" : "Kontrol dibuka");
     }
 
@@ -345,7 +345,7 @@ public class MainActivity extends Activity {
         HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
         connection.setConnectTimeout(15000);
         connection.setReadTimeout(30000);
-        connection.setRequestProperty("User-Agent", "KepretTV/1.1.2");
+        connection.setRequestProperty("User-Agent", "KepretTV/1.1.3");
         try (InputStream in = connection.getInputStream();
              BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
             StringBuilder builder = new StringBuilder();
@@ -360,11 +360,11 @@ public class MainActivity extends Activity {
     private void rebuildCategories() {
         categories.clear();
         categories.add("ALL");
-        for (String[] source : SOURCES) categories.add(source[0]);
+        // Nama playlist tidak lagi menjadi chip kategori; dipilih lewat pemilih SUMBER.
         categories.add("FAVORIT");
-        if (!history.isEmpty()) categories.add("RIWAYAT");
+        // Chip hanya ALL, FAVORIT, lalu grup playlist terpilih.
         Set<String> groups = new LinkedHashSet<>();
-        for (Item item : allItems) if (!item.group.isEmpty()) groups.add(item.group);
+        for (Item item : allItems) if (selectedSource.equals(item.source) && !item.group.isEmpty()) groups.add(item.group);
         for (String group : groups) if (!categories.contains(group)) categories.add(group);
         if (!categories.contains(selectedCategory)) selectedCategory = "ALL";
         chipAdapter.notifyDataSetChanged();
@@ -387,9 +387,9 @@ public class MainActivity extends Activity {
     }
 
     private boolean matchesCategory(Item item) {
-        if ("ALL".equals(selectedCategory)) return true;
+        if ("ALL".equals(selectedCategory)) return selectedSource.equals(item.source);
         if ("FAVORIT".equals(selectedCategory)) return favorites.contains(item.url);
-        if ("RIWAYAT".equals(selectedCategory)) return history.contains(item.url);
+        if (!selectedSource.equals(item.source)) return false;
         for (String[] source : SOURCES) {
             if (source[0].equals(selectedCategory)) return source[0].equals(item.source);
         }
@@ -401,8 +401,8 @@ public class MainActivity extends Activity {
     private void chooseSourceOrPlay(Item item) {
         selectedItem = item;
         List<Item> alternatives = alternativesFor(item);
-        if (!"MOVIE".equals(item.type) && alternatives.size() > 1) showSourceChooser(item, alternatives);
-        else playInline(item);
+        playInline(item); // langsung putar sumber utama, cadangan otomatis saat gagal
+        // tanpa dialog Pilihan Sumber Siaran
     }
 
     private List<Item> alternativesFor(Item item) {
@@ -453,24 +453,24 @@ public class MainActivity extends Activity {
         return "STREAM";
     }
 
-    private void showSourceChooser(Item item) {
-        showSourceChooser(item, alternativesFor(item));
+    private void updateSourceSelectorLabel() { if (playerSource != null) playerSource.setText("SUMBER: " + selectedSource + "  \u25BE"); } private void showControlsTemporarily() { if (controlsOverlay == null) return; controlsOverlay.setVisibility(View.VISIBLE); mainHandler.removeCallbacks(hideControlsRunnable); mainHandler.postDelayed(hideControlsRunnable, 3500); } private void showSourceSelector() { LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(20), dp(18), dp(20), dp(18)); GradientDrawable bg = new GradientDrawable(); bg.setColor(Color.rgb(7, 17, 31)); bg.setCornerRadius(dp(22)); bg.setStroke(dp(1), Color.rgb(255, 196, 0)); root.setBackground(bg); TextView title = new TextView(this); title.setText("SUMBER"); title.setTextColor(Color.rgb(255, 196, 0)); title.setTextSize(18); title.setTypeface(null, android.graphics.Typeface.BOLD); root.addView(title); AlertDialog dialog = new AlertDialog.Builder(this).setView(root).create(); for (String[] source : SOURCES) { String name = source[0]; Button option = new Button(this); option.setText(name); option.setAllCaps(false); option.setTextColor(Color.WHITE); option.setMinWidth(0); option.setMinHeight(0); GradientDrawable card = new GradientDrawable(); card.setColor(Color.rgb(13, 27, 46)); card.setCornerRadius(dp(14)); card.setStroke(dp(name.equals(selectedSource) ? 2 : 1), name.equals(selectedSource) ? Color.rgb(255, 196, 0) : Color.rgb(38, 64, 94)); option.setBackground(card); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)); lp.topMargin = dp(10); option.setLayoutParams(lp); option.setOnClickListener(v -> { selectedSource = name; selectedCategory = "ALL"; updateSourceSelectorLabel(); rebuildCategories(); render(); dialog.dismiss(); }); root.addView(option); } if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT)); dialog.show(); } private void showSourceChooser(Item item) { playInline(item); if (true) return;
+        playInline(item);
     }
 
-    private void showSourceChooser(Item item, List<Item> alternatives) {
+    private void removedSourceDialog(Item item, List<Item> alternatives) { playInline(item); if (true) return;
         selectedItem = item;
         if (alternatives.size() <= 1) { playInline(item); return; }
-        String[] labels = new String[alternatives.size()];
-        for (int i = 0; i < alternatives.size(); i++) {
-            Item alt = alternatives.get(i);
-            labels[i] = sourceLabel(alt) + "  \u2022  " + alt.source + "  \u2022  " + streamKind(alt)
-                    + "\n" + alt.title + (alt.group.isEmpty() ? "" : "  \u2022  " + alt.group);
+        // dialog sumber per channel dihapus
+        for (int i = 0; i < 0; i++) {
+            //
+            //
+                    //
         }
-        new AlertDialog.Builder(this)
-                .setTitle("Pilihan Sumber Siaran")
-                .setItems(labels, (dialog, which) -> playInline(alternatives.get(which)))
-                .setNegativeButton("Batal", null)
-                .show();
+        //
+                //
+                //
+                //
+                //
     }
 
     private void playInline(Item item) {
@@ -528,7 +528,7 @@ public class MainActivity extends Activity {
         if (controlsLocked) return;
         if (exoPlayer == null || playingItem == null) {
             if (selectedItem != null) chooseSourceOrPlay(selectedItem);
-            else toast("Pilih channel untuk menonton");
+            // tanpa toast placeholder
             return;
         }
         if (exoPlayer.isPlaying()) {
@@ -574,16 +574,16 @@ public class MainActivity extends Activity {
         playerGroup.setText(meta + "  \u2022  " + sourceLabel(item));
         String badge = item.source == null || item.source.isEmpty()
                 ? (!"MOVIE".equals(item.type) ? "LIVE" : "FILM")
-                : item.source.toUpperCase(Locale.ROOT);
-        playerBadge.setText(badge);
+                : (item.group == null || item.group.isEmpty() ? item.source : item.source + " | " + item.group).toUpperCase(Locale.ROOT);
+        playerBadge.setText(badge); playerBadge.setVisibility(View.VISIBLE); showControlsTemporarily();
         btnPlayPause.setText(playing ? "\u275A\u275A" : "\u25B6");
     }
 
     private void setPreview(Item item) {
         selectedItem = item;
         updatePlayerUi(item, false);
-        playerVideo.setVisibility(View.GONE);
-        playerLogo.setVisibility(View.VISIBLE);
+        playerVideo.setVisibility(View.VISIBLE);
+        playerLogo.setVisibility(View.GONE);
         playerLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         playerLogo.setImageResource(R.drawable.ic_kepret_logo);
         loadLogo(item.logo, playerLogo);
@@ -613,8 +613,8 @@ public class MainActivity extends Activity {
         String message = "Tanpa login \u2022 langsung nonton\n\n"
                 + allItems.size() + " channel & film dari " + SOURCES.length + " playlist GitHub\n"
                 + favorites.size() + " favorit \u2022 " + history.size() + " riwayat";
-        new AlertDialog.Builder(this)
-                .setTitle("Profil Kepret TV")
+        //
+                new AlertDialog.Builder(this).setTitle("Profil Kepret TV")
                 .setMessage(message)
                 .setPositiveButton("OK", null)
                 .show();
@@ -629,7 +629,7 @@ public class MainActivity extends Activity {
         scroll.addView(box);
 
         TextView about = new TextView(this);
-        about.setText("Kepret TV 1.1.2\nUI player ala KOKOTV: video di tengah, label kuning, kontrol kunci/suara/sebelumnya/pause kuning besar/berikutnya/layar penuh/PiP/HQ, kartu aktif berbingkai kuning. HQ membuka Pengaturan Pemutar: Resolusi, Audio, Subtitle, Rasio Aspek. Video langsung di area player, Pilihan Sumber Siaran (V+/R+), RCTI R+ diperbaiki, logo tidak terpotong, RecyclerView ringan, semua playlist dari logs otomatis dari GitHub, tanpa login.");
+        about.setText("Kepret TV 1.1.3\nUI player ala KOKOTV: video di tengah, label kuning, kontrol kunci/suara/sebelumnya/pause kuning besar/berikutnya/layar penuh/PiP/HQ, kartu aktif berbingkai kuning. HQ membuka Pengaturan Pemutar: Resolusi, Audio, Subtitle, Rasio Aspek. Video langsung di area player, tanpa dialog sumber per channel, cadangan otomatis, RCTI R+ diperbaiki, logo tidak terpotong, RecyclerView ringan, semua playlist dari logs otomatis dari GitHub, tanpa login.");
         about.setTextSize(15);
         box.addView(about);
 
@@ -656,8 +656,8 @@ public class MainActivity extends Activity {
         });
         box.addView(clearHistory);
 
-        new AlertDialog.Builder(this)
-                .setTitle("Pengaturan")
+        //
+                new AlertDialog.Builder(this).setTitle("Pengaturan")
                 .setView(scroll)
                 .setPositiveButton("Tutup", null)
                 .show();
@@ -667,16 +667,16 @@ public class MainActivity extends Activity {
         boolean favorite = favorites.contains(item.url);
         String[] options = {
                 "Tonton di area player",
-                "Pilihan Sumber Siaran",
+                // tanpa dialog sumber per channel
                 "Layar penuh",
                 favorite ? "Hapus dari favorit" : "Tambah ke favorit"
         };
-        new AlertDialog.Builder(this)
-                .setTitle(item.title)
+        //
+                new AlertDialog.Builder(this).setTitle(item.title)
                 .setItems(options, (dialog, which) -> {
                     if (which == 0) playInline(item);
-                    else if (which == 1) showSourceChooser(item);
-                    else if (which == 2) { selectedItem = item; playingItem = item; openFullscreen(); }
+                    else if (which == 1) { selectedItem = item; playingItem = item; openFullscreen(); }
+                    else if (which == 99) { }
                     else {
                         if (favorite) favorites.remove(item.url); else favorites.add(item.url);
                         saveFavorites();
@@ -748,7 +748,7 @@ public class MainActivity extends Activity {
             connection = (HttpURLConnection) new URL(address).openConnection();
             connection.setConnectTimeout(10000);
             connection.setReadTimeout(15000);
-            connection.setRequestProperty("User-Agent", "KepretTV/1.1.2");
+            connection.setRequestProperty("User-Agent", "KepretTV/1.1.3");
             try (InputStream in = connection.getInputStream()) {
                 BitmapFactory.Options bounds = new BitmapFactory.Options();
                 bounds.inJustDecodeBounds = true;

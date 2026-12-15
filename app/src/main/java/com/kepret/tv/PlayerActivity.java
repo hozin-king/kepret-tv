@@ -138,7 +138,7 @@ public class PlayerActivity extends Activity {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(14), dp(12), dp(14), dp(12));
-        bar.setBackgroundColor(Color.argb(150, 0, 0, 0));
+        bar.setBackgroundColor(Color.TRANSPARENT);
 
         TextView back = iconButton("\u2190");
         back.setOnClickListener(v -> finish());
@@ -146,13 +146,13 @@ public class PlayerActivity extends Activity {
 
         String badgeText = currentItem.source == null || currentItem.source.isEmpty()
                 ? (isLive ? "LIVE" : "FILM")
-                : currentItem.source.toUpperCase(Locale.ROOT);
+                : (currentItem.group == null || currentItem.group.isEmpty() ? currentItem.source : currentItem.source + " | " + currentItem.group).toUpperCase(Locale.ROOT);
         TextView badge = new TextView(this);
         badge.setText(badgeText);
         badge.setTextColor(Color.rgb(17, 17, 17));
         badge.setTextSize(12);
         badge.setTypeface(Typeface.DEFAULT_BOLD);
-        badge.setBackgroundColor(Color.rgb(255, 196, 0));
+        GradientDrawable badgeBg = new GradientDrawable(); badgeBg.setColor(Color.rgb(255, 196, 0)); badgeBg.setCornerRadius(dp(12)); badge.setBackground(badgeBg);
         badge.setPadding(dp(10), dp(3), dp(10), dp(3));
         LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -191,7 +191,7 @@ public class PlayerActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(10), dp(16), dp(14));
-        box.setBackgroundColor(Color.argb(170, 0, 0, 0));
+        GradientDrawable controlsBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Color.TRANSPARENT, Color.argb(204, 0, 0, 0)}); box.setBackground(controlsBg);
 
         LinearLayout seekRow = new LinearLayout(this);
         seekRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -282,9 +282,9 @@ public class PlayerActivity extends Activity {
         button.setTypeface(Typeface.DEFAULT_BOLD);
         button.setGravity(Gravity.CENTER);
         GradientDrawable background = new GradientDrawable();
-        background.setShape(GradientDrawable.RECTANGLE);
-        background.setCornerRadius(dp(10));
-        background.setColor(Color.rgb(38, 48, 77));
+        background.setShape(GradientDrawable.OVAL);
+        background.setStroke(dp(1), Color.argb(51, 255, 255, 255));
+        background.setColor(Color.argb(153, 0, 0, 0));
         button.setBackground(background);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(50), dp(50));
         params.setMargins(dp(3), 0, dp(3), 0);
@@ -347,7 +347,7 @@ public class PlayerActivity extends Activity {
         errorShown = true;
         new AlertDialog.Builder(this)
                 .setTitle("Gagal memutar")
-                .setMessage("Siaran tidak bisa diputar saat ini. Server sumber mungkin sedang sibuk atau dibatasi. Coba lagi, atau pilih sumber lain (mis. V+/R+) dari Pilihan Sumber Siaran.")
+                .setMessage("Siaran tidak bisa diputar saat ini. Server sumber mungkin sedang sibuk atau dibatasi. Coba lagi, atau coba channel lain.")
                 .setPositiveButton("Coba Lagi", (dialog, which) -> {
                     triedUrls.clear();
                     startPlayback(currentItem);

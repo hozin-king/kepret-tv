@@ -1,17 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Kartu channel/film RecyclerView: kartu gelap membulat, logo
-     fitCenter agar tidak terpotong, nama putih, kategori kecil. -->
+<!-- Kartu channel ringkas grid 5 kolom: area logo hitam fitCenter, nama dan kategori rata tengah, tanpa badge/hati. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:layout_margin="3dp"
     android:clickable="true"
     android:focusable="true"
     android:orientation="vertical"
-    android:padding="6dp">
+    android:padding="4dp">
 
     <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="80dp">
+        android:layout_height="54dp"
+        android:background="#000000">
 
         <ImageView
             android:id="@+id/imgLogo"
@@ -19,45 +20,24 @@
             android:layout_height="match_parent"
             android:adjustViewBounds="false"
             android:contentDescription="Logo channel"
-            android:padding="10dp"
-            android:scaleType="fitCenter" />
-
-        <TextView
-            android:id="@+id/tvBadge"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top|start"
-            android:layout_margin="4dp"
-            android:paddingStart="6dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="6dp"
-            android:paddingBottom="2dp"
-            android:textColor="#FFFFFF"
-            android:textSize="9sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/tvHeart"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top|end"
-            android:clickable="true"
-            android:focusable="true"
             android:padding="6dp"
-            android:textSize="16sp" />
+            android:scaleType="fitCenter" />
     </FrameLayout>
 
     <TextView
         android:id="@+id/tvTitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="7dp"
+        android:layout_marginTop="5dp"
         android:ellipsize="end"
-        android:maxLines="1"
+        android:gravity="center"
+        android:maxLines="2"
+        android:minLines="1"
         android:paddingStart="2dp"
         android:paddingEnd="2dp"
+        android:textAlignment="center"
         android:textColor="#FFFFFF"
-        android:textSize="13sp"
+        android:textSize="11sp"
         android:textStyle="bold" />
 
     <TextView
@@ -65,10 +45,12 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:ellipsize="end"
+        android:gravity="center"
         android:maxLines="1"
         android:paddingStart="2dp"
         android:paddingEnd="2dp"
         android:paddingBottom="2dp"
+        android:textAlignment="center"
         android:textColor="#9AA3B2"
-        android:textSize="11sp" />
+        android:textSize="9sp" />
 </LinearLayout>

@@ -42,15 +42,15 @@ import java.util.concurrent.Executors;
 
 /**
  * Kepret TV - aplikasi IPTV Android.
- * Beranda, Live TV, Film, Series, Favorit, Akun/Playlist (M3U & Xtream Codes),
+ * Beranda, Live TV, Film, Series, Favorit, Lainnya/Playlist (M3U & Xtream Codes),
  * pencarian, kategori, riwayat tontonan, dan pengaturan.
  */
 public class MainActivity extends Activity {
-    static final int BG = Color.parseColor("#0B0B12");
-    static final int SURFACE = Color.parseColor("#171724");
+    static final int BG = Color.parseColor("#070B24");
+    static final int SURFACE = Color.parseColor("#121A3D");
     static final int SURFACE2 = Color.parseColor("#222233");
-    static final int ACCENT = Color.parseColor("#FF6B00");
-    static final int PURPLE = Color.parseColor("#7C3AED");
+    static final int ACCENT = Color.parseColor("#FF2E4D");
+    static final int PURPLE = Color.parseColor("#1D4ED8");
     static final int TEXT = Color.WHITE;
     static final int MUTED = Color.parseColor("#A7A7B8");
 
@@ -72,7 +72,7 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("kepret_tv", MODE_PRIVATE);
         loadItems();
         favorites = new HashSet<>(prefs.getStringSet("favorites", new HashSet<>()));
-        setContentView(buildRoot());
+        setContentView(buildRoot()); if (!prefs.getBoolean("sport_tried", false) && prefs.getString("playlist_items", "").isEmpty()) { prefs.edit().putBoolean("sport_tried", true).apply(); loadPlaylist("https://raw.githubusercontent.com/hozin-king/kepret-tv/main/TV-SPORT.m3u", "TV SPORT", "M3U"); }
         render();
     }
 
@@ -145,7 +145,7 @@ public class MainActivity extends Activity {
         addNav(nav, "movie", "\uD83C\uDFAC\nFilm");
         addNav(nav, "series", "\uD83D\uDCFD\nSeries");
         addNav(nav, "fav", "\u2764\nFavorit");
-        addNav(nav, "account", "\uD83D\uDC64\nAkun");
+        addNav(nav, "account", "\uD83D\uDC64\nLainnya");
         root.addView(nav);
         return root;
     }
@@ -193,7 +193,7 @@ public class MainActivity extends Activity {
         section("Live TV Pilihan", filterType(Item.LIVE), "live");
         section("Film Populer", filterType(Item.MOVIE), "movie");
         section("Series Trending", filterType(Item.SERIES), "series");
-        TextView note = text("Tekan lama kartu untuk favorit. Tambahkan playlist M3U / Xtream Codes milikmu di menu Akun.", 12, MUTED, false);
+        TextView note = text("Tekan lama kartu untuk favorit. Tambahkan playlist M3U / Xtream Codes milikmu di menu Lainnya.", 12, MUTED, false);
         note.setPadding(0, dp(16), 0, 0);
         content.addView(note);
     }
@@ -286,7 +286,7 @@ public class MainActivity extends Activity {
         content.addView(hsv);
         List<Item> shown = new ArrayList<>();
         for (Item item : all) if (category.equals("Semua") || item.group.equals(category)) shown.add(item);
-        if (shown.isEmpty()) empty("Belum ada konten di kategori ini.\nTambahkan playlist di menu Akun.");
+        if (shown.isEmpty()) empty("Belum ada konten di kategori ini.\nTambahkan playlist di menu Lainnya.");
         else grid(shown);
     }
 
@@ -404,7 +404,7 @@ public class MainActivity extends Activity {
     }
 
     private void renderAccount() {
-        content.addView(text("Akun & Playlist", 24, TEXT, true));
+        content.addView(text("Playlist & Pengaturan", 24, TEXT, true));
         LinearLayout status = panel();
         status.addView(text(prefs.getString("playlist_name", "Katalog Contoh"), 18, TEXT, true));
         status.addView(text("Mode: " + prefs.getString("playlist_mode", "Contoh") + " \u00B7 " + items.size() + " konten", 13, MUTED, false));
@@ -427,10 +427,10 @@ public class MainActivity extends Activity {
             prefs.edit().putString("m3u_name", name).putString("m3u_url", url).apply();
             loadPlaylist(url, name.isEmpty() ? "Playlist M3U" : name, "M3U");
         });
-        m3uPanel.addView(loadM3u);
+        m3uPanel.addView(loadM3u); Button sportBtn = button("Muat Playlist TV SPORT"); sportBtn.setOnClickListener(v -> loadPlaylist("https://raw.githubusercontent.com/hozin-king/kepret-tv/main/TV-SPORT.m3u", "TV SPORT", "M3U")); m3uPanel.addView(sportBtn); Button movieBtn = button("Muat Playlist TV MOVIE"); movieBtn.setOnClickListener(v -> loadPlaylist("https://raw.githubusercontent.com/hozin-king/kepret-tv/main/TV-MOVIE.m3u", "TV MOVIE", "M3U")); m3uPanel.addView(movieBtn);
         content.addView(m3uPanel);
 
-        content.addView(sectionLabel("Masuk Xtream Codes"));
+        // Tanpa login
         LinearLayout xtPanel = panel();
         EditText server = input("Server (http://host:port)", false);
         EditText user = input("Username", false);
@@ -454,7 +454,7 @@ public class MainActivity extends Activity {
             loadPlaylist(url, "Xtream: " + user.getText().toString().trim(), "Xtream Codes");
         });
         xtPanel.addView(loadXt);
-        content.addView(xtPanel);
+        // login dihapus
 
         content.addView(sectionLabel("Pengaturan"));
         LinearLayout setPanel = panel();

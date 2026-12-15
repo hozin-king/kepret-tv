@@ -195,9 +195,9 @@ public class MainActivity extends Activity {
 
     private int gridColumns() {
         int widthDp = getResources().getConfiguration().screenWidthDp;
-        if (widthDp >= 560) return 5;
-        if (widthDp >= 400) return 4;
-        return 3;
+        if (getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) return Math.max(5, widthDp / 110);
+        return 5;
+        // portrait selalu 5 kolom
     }
 
     private void setupActions() {
@@ -454,7 +454,7 @@ public class MainActivity extends Activity {
     }
 
     private void updateSourceSelectorLabel() { if (playerSource != null) playerSource.setText("SUMBER: " + selectedSource + "  \u25BE"); } private void showControlsTemporarily() { if (controlsOverlay == null) return; controlsOverlay.setVisibility(View.VISIBLE); mainHandler.removeCallbacks(hideControlsRunnable); mainHandler.postDelayed(hideControlsRunnable, 3500); } private void showSourceSelector() { LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(20), dp(18), dp(20), dp(18)); GradientDrawable bg = new GradientDrawable(); bg.setColor(Color.rgb(7, 17, 31)); bg.setCornerRadius(dp(22)); bg.setStroke(dp(1), Color.rgb(255, 196, 0)); root.setBackground(bg); TextView title = new TextView(this); title.setText("SUMBER"); title.setTextColor(Color.rgb(255, 196, 0)); title.setTextSize(18); title.setTypeface(null, android.graphics.Typeface.BOLD); root.addView(title); AlertDialog dialog = //.setView(root).create(); for (String[] source : SOURCES) { String name = source[0]; Button option = new Button(this); option.setText(name); option.setAllCaps(false); option.setTextColor(Color.WHITE); option.setMinWidth(0); option.setMinHeight(0); GradientDrawable card = new GradientDrawable(); card.setColor(Color.rgb(13, 27, 46)); card.setCornerRadius(dp(14)); card.setStroke(dp(name.equals(selectedSource) ? 2 : 1), name.equals(selectedSource) ? Color.rgb(255, 196, 0) : Color.rgb(38, 64, 94)); option.setBackground(card); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)); lp.topMargin = dp(10); option.setLayoutParams(lp); option.setOnClickListener(v -> { selectedSource = name; selectedCategory = "ALL"; updateSourceSelectorLabel(); rebuildCategories(); render(); dialog.dismiss(); }); root.addView(option); } if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT)); dialog.show(); } private void showSourceChooser(Item item) { playInline(item); if (true) return;
-        showSourceChooser(item, alternativesFor(item));
+        playInline(item);
     }
 
     private void removedSourceDialog(Item item, List<Item> alternatives) { playInline(item); if (true) return;
@@ -629,7 +629,7 @@ public class MainActivity extends Activity {
         scroll.addView(box);
 
         TextView about = new TextView(this);
-        about.setText("Kepret TV 1.1.3\nUI player ala KOKOTV: video di tengah, label kuning, kontrol kunci/suara/sebelumnya/pause kuning besar/berikutnya/layar penuh/PiP/HQ, kartu aktif berbingkai kuning. HQ membuka Pengaturan Pemutar: Resolusi, Audio, Subtitle, Rasio Aspek. Video langsung di area player, Pilihan Sumber Siaran (V+/R+), RCTI R+ diperbaiki, logo tidak terpotong, RecyclerView ringan, semua playlist dari logs otomatis dari GitHub, tanpa login.");
+        about.setText("Kepret TV 1.1.3\nUI player ala KOKOTV: video di tengah, label kuning, kontrol kunci/suara/sebelumnya/pause kuning besar/berikutnya/layar penuh/PiP/HQ, kartu aktif berbingkai kuning. HQ membuka Pengaturan Pemutar: Resolusi, Audio, Subtitle, Rasio Aspek. Video langsung di area player, tanpa dialog sumber per channel, cadangan otomatis, RCTI R+ diperbaiki, logo tidak terpotong, RecyclerView ringan, semua playlist dari logs otomatis dari GitHub, tanpa login.");
         about.setTextSize(15);
         box.addView(about);
 

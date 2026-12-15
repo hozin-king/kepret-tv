@@ -31,20 +31,22 @@ jobs:
         run: gradle assembleDebug --stacktrace
 
       - name: Siapkan file APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk KepretTV-v1.0.0.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk KepretTV-v1.1.0.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KepretTV-v1.0.0
-          path: KepretTV-v1.0.0.apk
+          name: KepretTV-v1.1.0
+          path: KepretTV-v1.1.0.apk
 
       - name: Terbitkan ke GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v1.0.0 >/dev/null 2>&1; then
-            gh release upload v1.0.0 KepretTV-v1.0.0.apk --clobber
+          NOTES="Kepret TV v1.1.0 - Ringan dan tidak lag dengan RecyclerView (grid 5 kolom + chip kategori, view recycling, cache logo terbatas). UI ala KOKOTV: logo emas KEPRET TV, tombol kuning cari/profil/refresh/pengaturan/power, chip kategori, area player hitam besar, tanpa navigasi bawah. Playlist TV SPORT & TV MOVIE dimuat otomatis dari GitHub setiap aplikasi dibuka, tanpa login, bukan katalog contoh dan bukan input manual. Unduh KepretTV-v1.1.0.apk lalu instal."
+          if gh release view v1.1.0 >/dev/null 2>&1; then
+            gh release upload v1.1.0 KepretTV-v1.1.0.apk --clobber
+            gh release edit v1.1.0 --title "Kepret TV v1.1.0" --notes "$NOTES"
           else
-            gh release create v1.0.0 KepretTV-v1.0.0.apk --title "Kepret TV v1.0.0" --notes "Kepret TV v1.0.0 - Aplikasi IPTV Android: Beranda, Live TV, Film, Series, Favorit, playlist M3U & Xtream Codes, player PiP. Unduh KepretTV-v1.0.0.apk lalu instal."
+            gh release create v1.1.0 KepretTV-v1.1.0.apk --title "Kepret TV v1.1.0" --notes "$NOTES"
           fi

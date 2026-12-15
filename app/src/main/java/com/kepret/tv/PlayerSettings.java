@@ -188,7 +188,7 @@ public final class PlayerSettings {
                 .setSingleChoiceItems(labels.toArray(new String[0]), checked, (dialog, which) -> {
                     TrackSelectionParameters.Builder builder = player.getTrackSelectionParameters().buildUpon();
                     if (which == 0) {
-                        builder.clearOverride(type);
+                        builder.clearOverrides();
                         if (subtitle) builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true);
                     } else {
                         Choice choice = choices.get(which - 1);

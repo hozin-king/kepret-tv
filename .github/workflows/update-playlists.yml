@@ -1,0 +1,57 @@
+name: Update Playlist dari Logs
+
+# Mengunduh semua playlist dari logs lalu meng-host-nya di repo ini
+# sebagai file .m3u. Aplikasi Kepret TV memuatnya otomatis dari GitHub.
+# Berjalan otomatis setiap hari dan bisa dijalankan manual.
+"on":
+  workflow_dispatch:
+  schedule:
+    - cron: '17 19 * * *' # 02:17 WIB
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-playlists
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Unduh dan host playlist
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unduh semua playlist dari logs
+        run: |
+          UA="Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+          download() {
+            name="$1"; url="$2"; file="$3"
+            echo "== $name -> $file"
+            if curl -fsSL --retry 3 --connect-timeout 20 --max-time 180 -A "$UA" "$url" -o "/tmp/$file" && grep -q "#EXTINF" "/tmp/$file"; then
+              mv "/tmp/$file" "$file"
+              echo "OK $name: $(grep -c '#EXTINF' "$file") item, $(wc -c < "$file") byte"
+            else
+              echo "GAGAL $name (file lama dipertahankan bila ada)"
+            fi
+          }
+          download "TV LOKAL" "https://kokotv.my.id/kokotv/generatorvisionlokal.php" "TV-LOKAL.m3u"
+          download "TV SPORT" "https://drive.google.com/uc?export=download&id=1e3EDf_F-jq2xX7fdGYpb1J2eLyPBQNG7" "TV-SPORT.m3u"
+          download "TV MOVIE" "https://drive.google.com/uc?export=download&id=13qZAjdQqvfQ7LCvB-PmEFQ8meuOwoamr" "TV-MOVIE.m3u"
+          download "LIVE EVENT" "https://kokotv.my.id/inirbtv/getplaylist.php" "LIVE-EVENT.m3u"
+          download "TV SPORT PREMIUM" "https://drive.google.com/uc?export=download&id=1yzbymtpgDkxQzHpeCdxc3lKSw-SOrW_C" "TV-SPORT-PREMIUM.m3u"
+          ls -lh *.m3u
+          grep -c "#EXTINF" *.m3u || true
+
+      - name: Commit playlist ke repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add TV-LOKAL.m3u TV-SPORT.m3u TV-MOVIE.m3u LIVE-EVENT.m3u TV-SPORT-PREMIUM.m3u
+          if git diff --cached --quiet; then
+            echo "Playlist tidak berubah."
+          else
+            git commit -m "Update playlist dari logs: TV LOKAL, TV SPORT, TV MOVIE, LIVE EVENT, TV SPORT PREMIUM"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi

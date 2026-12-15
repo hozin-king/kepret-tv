@@ -34,36 +34,36 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Pemutar layar penuh Kepret TV: ExoPlayer HLS/DASH/Widevine dengan
- * header stream playlist (referrer/user-agent), kontrol, seek, favorit,
- * PiP, putar layar, lanjut posisi, dan fallback sumber cadangan
- * (mis. RCTI R+ gagal -> RCTI V+).
+ * Player layar penuh Kepret TV (ExoPlayer): video di tengah, label kuning kategori
+ * (mis. LIVE EVENT), kontrol kunci, suara, -10 detik, pause kuning besar, +10 detik,
+ * layar penuh/putar, PiP, dan HQ untuk Pengaturan Pemutar (Resolusi, Audio, Subtitle,
+ * Rasio Aspek). Header stream playlist dikirim, HLS/DASH/Widevine didukung, dan
+ * sumber cadangan dicoba otomatis bila sumber utama gagal.
  */
 public class PlayerActivity extends Activity {
-    private PlayerView playerView;
     private ExoPlayer player;
-    private ProgressBar buffering;
-    private TextView titleView;
-    private TextView groupView;
-    private TextView timeView;
-    private TextView playButton;
-    private TextView favoriteButton;
-    private SeekBar seekBar;
+    private PlayerView playerView;
+    private ProgressBar spinner;
     private LinearLayout controls;
+    private LinearLayout topBar;
+    private TextView playButton;
+    private TextView lockButton;
+    private TextView volumeButton;
+    private TextView timeLabel;
+    private SeekBar seekBar;
     private SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
-
-    private String title = "Kepret TV";
-    private String group = "";
-    private String url = "";
-    private String type = Item.LIVE;
     private boolean controlsVisible = true;
-    private boolean userSeeking;
-    private boolean fallbackTried;
-    private boolean wasPlayingBeforePause;
+    private boolean controlsLocked;
+    private boolean muted;
+    private boolean isLive = true;
+    private boolean errorShown;
+    private Item currentItem;
+    private Item fallbackItem;
+    private final Set<String> triedUrls = new HashSet<>();
 
     private final Runnable hideControls = () -> setControlsVisible(false);
-    private final Runnable progressTick = new Runnable() {
+    private final Runnable ticker = new Runnable() {
         @Override public void run() {
             updateProgress();
             handler.postDelayed(this, 500);
@@ -72,234 +72,307 @@ public class PlayerActivity extends Activity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        prefs = getSharedPreferences("kepret_tv", MODE_PRIVATE);
-        title = value("title", "Kepret TV");
-        group = value("group", "");
-        url = value("url", "");
-        type = value("type", Item.LIVE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        buildUi();
-        startPlayback("");
-        handler.post(progressTick);
-        scheduleHideControls();
-    }
+        prefs = getSharedPreferences("kepret", MODE_PRIVATE);
+        currentItem = itemFromExtras("");
+        fallbackItem = itemFromExtras("fallback_");
+        if (fallbackItem.url == null || fallbackItem.url.isEmpty()) fallbackItem = null;
+        isLive = currentItem.isLive();
 
-    private String value(String key, String fallback) {
-        String v = getIntent().getStringExtra(key);
-        return v == null || v.isEmpty() ? fallback : v;
-    }
-
-    private void buildUi() {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
 
         playerView = new PlayerView(this);
         playerView.setUseController(false);
         playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        PlayerSettings.applyAspect(this, playerView);
         root.addView(playerView, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
 
-        buffering = new ProgressBar(this);
-        FrameLayout.LayoutParams bufferingLp = new FrameLayout.LayoutParams(dp(56), dp(56));
-        bufferingLp.gravity = Gravity.CENTER;
-        root.addView(buffering, bufferingLp);
+        spinner = new ProgressBar(this);
+        FrameLayout.LayoutParams spinnerParams = new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER);
+        root.addView(spinner, spinnerParams);
 
-        controls = new LinearLayout(this);
-        controls.setOrientation(LinearLayout.VERTICAL);
-        controls.setPadding(dp(18), dp(16), dp(18), dp(16));
-        controls.setBackgroundColor(Color.parseColor("#66000000"));
-        FrameLayout.LayoutParams controlsLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        controlsLp.gravity = Gravity.BOTTOM;
-        root.addView(controls, controlsLp);
+        topBar = buildTopBar();
+        FrameLayout.LayoutParams topParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP);
+        root.addView(topBar, topParams);
 
-        titleView = new TextView(this);
-        titleView.setText(title);
-        titleView.setTextColor(Color.WHITE);
-        titleView.setTextSize(20);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
-        titleView.setMaxLines(1);
-        titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        controls.addView(titleView);
+        controls = buildControls();
+        FrameLayout.LayoutParams controlParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        root.addView(controls, controlParams);
 
-        groupView = new TextView(this);
-        groupView.setText(group + " \u2022 " + value("source", ""));
-        groupView.setTextColor(Color.parseColor("#FFD400"));
-        groupView.setTextSize(13);
-        controls.addView(groupView);
+        root.setOnClickListener(v -> {
+            if (controlsLocked) return;
+            setControlsVisible(!controlsVisible);
+            if (controlsVisible) scheduleHide();
+        });
+        setContentView(root);
+        startPlayback(currentItem);
+        scheduleHide();
+        handler.post(ticker);
+    }
 
+    private Item itemFromExtras(String prefix) {
+        Item item = new Item();
+        item.title = extra(prefix + "title", prefix.isEmpty() ? "Kepret TV" : "");
+        item.group = extra(prefix + "group", "");
+        item.url = extra(prefix + "url", "");
+        item.logo = extra(prefix + "logo", "");
+        item.source = extra(prefix + "source", "");
+        item.referrer = extra(prefix + "referrer", "");
+        item.userAgent = extra(prefix + "userAgent", "");
+        item.origin = extra(prefix + "origin", "");
+        item.licenseKey = extra(prefix + "licenseKey", "");
+        return item;
+    }
+
+    private String extra(String key, String fallback) {
+        String value = getIntent().getStringExtra(key);
+        return value == null ? fallback : value;
+    }
+
+    private LinearLayout buildTopBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(14), dp(12), dp(14), dp(12));
+        bar.setBackgroundColor(Color.argb(150, 0, 0, 0));
+
+        TextView back = iconButton("\u2190");
+        back.setOnClickListener(v -> finish());
+        bar.addView(back);
+
+        String badgeText = currentItem.source == null || currentItem.source.isEmpty()
+                ? (isLive ? "LIVE" : "FILM")
+                : currentItem.source.toUpperCase(Locale.ROOT);
+        TextView badge = new TextView(this);
+        badge.setText(badgeText);
+        badge.setTextColor(Color.rgb(17, 17, 17));
+        badge.setTextSize(12);
+        badge.setTypeface(Typeface.DEFAULT_BOLD);
+        badge.setBackgroundColor(Color.rgb(255, 196, 0));
+        badge.setPadding(dp(10), dp(3), dp(10), dp(3));
+        LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        badgeParams.setMargins(dp(10), 0, 0, 0);
+        bar.addView(badge, badgeParams);
+
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        titleParams.setMargins(dp(12), 0, dp(8), 0);
+        TextView title = new TextView(this);
+        title.setText(currentItem.title);
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(18);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setMaxLines(1);
+        titles.addView(title);
+        TextView group = new TextView(this);
+        group.setText(currentItem.group.isEmpty() ? currentItem.source : currentItem.group + "  \u2022  " + currentItem.source);
+        group.setTextColor(Color.rgb(255, 196, 0));
+        group.setTextSize(13);
+        group.setMaxLines(1);
+        titles.addView(group);
+        bar.addView(titles, titleParams);
+
+        TextView favorite = iconButton(isFavorite() ? "\u2605" : "\u2606");
+        favorite.setOnClickListener(v -> {
+            toggleFavorite();
+            favorite.setText(isFavorite() ? "\u2605" : "\u2606");
+        });
+        bar.addView(favorite);
+        return bar;
+    }
+
+    private LinearLayout buildControls() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(10), dp(16), dp(14));
+        box.setBackgroundColor(Color.argb(170, 0, 0, 0));
+
+        LinearLayout seekRow = new LinearLayout(this);
+        seekRow.setOrientation(LinearLayout.HORIZONTAL);
+        seekRow.setGravity(Gravity.CENTER_VERTICAL);
         seekBar = new SeekBar(this);
         seekBar.setMax(1000);
-        controls.addView(seekBar);
         seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {}
-            @Override public void onStartTrackingTouch(SeekBar bar) { userSeeking = true; }
+            @Override public void onStartTrackingTouch(SeekBar bar) { handler.removeCallbacks(hideControls); }
             @Override public void onStopTrackingTouch(SeekBar bar) {
-                userSeeking = false;
                 if (player != null && player.getDuration() > 0) {
                     player.seekTo(player.getDuration() * bar.getProgress() / 1000);
                 }
+                scheduleHide();
             }
         });
+        seekRow.addView(seekBar, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        timeLabel = new TextView(this);
+        timeLabel.setText(isLive ? "LIVE" : "0:00");
+        timeLabel.setTextColor(Color.WHITE);
+        timeLabel.setPadding(dp(10), 0, 0, 0);
+        seekRow.addView(timeLabel);
+        box.addView(seekRow);
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        controls.addView(row);
+        row.setGravity(Gravity.CENTER);
+        row.setPadding(0, dp(6), 0, 0);
 
-        playButton = controlButton("\u275A\u275A");
-        playButton.setOnClickListener(v -> togglePlay());
-        row.addView(playButton);
+        lockButton = iconButton("\uD83D\uDD13");
+        lockButton.setOnClickListener(v -> toggleLock());
+        row.addView(lockButton);
 
-        TextView back10 = controlButton("-10");
+        volumeButton = iconButton("\uD83D\uDD0A");
+        volumeButton.setOnClickListener(v -> toggleMute());
+        row.addView(volumeButton);
+
+        TextView back10 = iconButton("\u23EE");
         back10.setOnClickListener(v -> seekBy(-10000));
         row.addView(back10);
 
-        TextView forward10 = controlButton("+10");
+        playButton = new TextView(this);
+        playButton.setText("\u275A\u275A");
+        playButton.setTextColor(Color.rgb(17, 17, 17));
+        playButton.setTextSize(24);
+        playButton.setTypeface(Typeface.DEFAULT_BOLD);
+        playButton.setGravity(Gravity.CENTER);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(Color.rgb(255, 196, 0));
+        playButton.setBackground(circle);
+        LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(dp(62), dp(62));
+        playParams.setMargins(dp(8), 0, dp(8), 0);
+        playButton.setOnClickListener(v -> togglePlay());
+        row.addView(playButton, playParams);
+
+        TextView forward10 = iconButton("\u23ED");
         forward10.setOnClickListener(v -> seekBy(10000));
         row.addView(forward10);
 
-        timeView = new TextView(this);
-        timeView.setTextColor(Color.WHITE);
-        timeView.setTextSize(13);
-        timeView.setPadding(dp(12), 0, dp(12), 0);
-        row.addView(timeView, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-
-        favoriteButton = controlButton(isFavorite() ? "\u2764" : "\u2661");
-        favoriteButton.setOnClickListener(v -> toggleFavorite());
-        row.addView(favoriteButton);
-
-        TextView pip = controlButton("PiP");
-        pip.setOnClickListener(v -> enterPip());
-        row.addView(pip);
-
-        TextView rotate = controlButton("\u21BB");
+        TextView rotate = iconButton("\u26F6");
         rotate.setOnClickListener(v -> toggleOrientation());
         row.addView(rotate);
 
-        root.setOnClickListener(v -> {
-            setControlsVisible(!controlsVisible);
-            if (controlsVisible) scheduleHideControls();
-        });
-        setContentView(root);
+        TextView pip = textButton("PiP");
+        pip.setOnClickListener(v -> enterPip());
+        row.addView(pip);
+
+        TextView quality = textButton("HQ");
+        quality.setOnClickListener(v -> PlayerSettings.show(this, player, playerView));
+        row.addView(quality);
+
+        box.addView(row);
+        return box;
     }
 
-    private TextView controlButton(String text) {
-        TextView button = new TextView(this);
-        button.setText(text);
-        button.setTextColor(Color.WHITE);
-        button.setTextSize(16);
-        button.setTypeface(Typeface.DEFAULT_BOLD);
-        button.setGravity(Gravity.CENTER);
-        button.setPadding(dp(14), dp(10), dp(14), dp(10));
-        button.setBackground(rounded(Color.parseColor("#CC121A3D"), 20));
-        button.setClickable(true);
-        button.setFocusable(true);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = dp(8);
-        button.setLayoutParams(lp);
+    private TextView iconButton(String text) {
+        TextView button = textButton(text);
+        button.setTextSize(20);
         return button;
     }
 
-    private GradientDrawable rounded(int color, int radiusDp) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(color);
-        drawable.setCornerRadius(dp(radiusDp));
-        drawable.setStroke(dp(1), Color.parseColor("#26325C"));
-        return drawable;
+    private TextView textButton(String text) {
+        TextView button = new TextView(this);
+        button.setText(text);
+        button.setTextColor(Color.WHITE);
+        button.setTextSize(15);
+        button.setTypeface(Typeface.DEFAULT_BOLD);
+        button.setGravity(Gravity.CENTER);
+        GradientDrawable background = new GradientDrawable();
+        background.setShape(GradientDrawable.RECTANGLE);
+        background.setCornerRadius(dp(10));
+        background.setColor(Color.rgb(38, 48, 77));
+        button.setBackground(background);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(50), dp(50));
+        params.setMargins(dp(3), 0, dp(3), 0);
+        button.setLayoutParams(params);
+        button.setFocusable(true);
+        return button;
     }
 
-    private void startPlayback(String prefix) {
-        releasePlayer();
-        buffering.setVisibility(View.VISIBLE);
-        String playUrl = prefix.isEmpty() ? url : value(prefix + "url", "");
-        if (playUrl.isEmpty()) {
-            showError();
+    private void toggleLock() {
+        controlsLocked = !controlsLocked;
+        lockButton.setText(controlsLocked ? "\uD83D\uDD12" : "\uD83D\uDD13");
+        Toast.makeText(this, controlsLocked ? "Kontrol dikunci" : "Kontrol dibuka", Toast.LENGTH_SHORT).show();
+        if (controlsLocked) setControlsVisible(true);
+        else scheduleHide();
+    }
+
+    private void toggleMute() {
+        muted = !muted;
+        if (player != null) player.setVolume(muted ? 0f : 1f);
+        volumeButton.setText(muted ? "\uD83D\uDD07" : "\uD83D\uDD0A");
+        Toast.makeText(this, muted ? "Suara dimatikan" : "Suara dinyalakan", Toast.LENGTH_SHORT).show();
+    }
+
+    private void startPlayback(Item item) {
+        currentItem = item;
+        triedUrls.add(item.url);
+        errorShown = false;
+        spinner.setVisibility(View.VISIBLE);
+        if (player == null) {
+            player = KepretPlayer.create(this, item);
+            player.addListener(new Player.Listener() {
+                @Override public void onPlaybackStateChanged(int state) {
+                    spinner.setVisibility(state == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE);
+                    if (state == Player.STATE_READY && !isLive) restorePosition();
+                }
+                @Override public void onIsPlayingChanged(boolean isPlaying) {
+                    playButton.setText(isPlaying ? "\u275A\u275A" : "\u25B6");
+                }
+                @Override public void onPlayerError(PlaybackException error) {
+                    spinner.setVisibility(View.GONE);
+                    tryFallbackOrShowError();
+                }
+            });
+            playerView.setPlayer(player);
+        } else {
+            KepretPlayer.prepare(this, player, item);
+        }
+        player.setVolume(muted ? 0f : 1f);
+        PlayerSettings.applyAspect(this, playerView);
+        player.play();
+    }
+
+    private void tryFallbackOrShowError() {
+        if (fallbackItem != null && !triedUrls.contains(fallbackItem.url)) {
+            Toast.makeText(this, "Sumber gagal, mencoba sumber cadangan...", Toast.LENGTH_SHORT).show();
+            startPlayback(fallbackItem);
             return;
         }
-        player = KepretPlayer.create(this, playUrl,
-                value(prefix + "referrer", ""), value(prefix + "userAgent", ""),
-                value(prefix + "origin", ""), value(prefix + "licenseKey", ""));
-        playerView.setPlayer(player);
-        player.addListener(new Player.Listener() {
-            @Override public void onPlaybackStateChanged(int state) {
-                buffering.setVisibility(state == Player.STATE_BUFFERING
-                        ? View.VISIBLE : View.GONE);
-                if (state == Player.STATE_READY) restorePosition();
-                updatePlayButton();
-            }
-
-            @Override public void onIsPlayingChanged(boolean isPlaying) {
-                updatePlayButton();
-            }
-
-            @Override public void onPlayerError(PlaybackException error) {
-                handleError(prefix);
-            }
-        });
-        player.setPlayWhenReady(true);
-        player.prepare();
-        updatePlayButton();
-    }
-
-    private void handleError(String prefix) {
-        buffering.setVisibility(View.GONE);
-        if (prefix.isEmpty() && !fallbackTried
-                && !value("fallback_url", "").isEmpty()) {
-            fallbackTried = true;
-            title = value("fallback_title", title);
-            group = value("fallback_group", group);
-            titleView.setText(title);
-            groupView.setText(group + " \u2022 " + value("fallback_source", ""));
-            Toast.makeText(this, "Sumber utama gagal, mencoba sumber cadangan "
-                    + title + "...", Toast.LENGTH_LONG).show();
-            startPlayback("fallback_");
-            return;
-        }
-        showError();
-    }
-
-    private void showError() {
-        buffering.setVisibility(View.GONE);
+        if (errorShown || isFinishing()) return;
+        errorShown = true;
         new AlertDialog.Builder(this)
                 .setTitle("Gagal memutar")
-                .setMessage("Siaran " + title + " tidak dapat diputar. "
-                        + "Coba lagi atau pilih sumber siaran lain.")
+                .setMessage("Siaran tidak bisa diputar saat ini. Server sumber mungkin sedang sibuk atau dibatasi. Coba lagi, atau pilih sumber lain (mis. V+/R+) dari Pilihan Sumber Siaran.")
                 .setPositiveButton("Coba Lagi", (dialog, which) -> {
-                    fallbackTried = false;
-                    startPlayback("");
+                    triedUrls.clear();
+                    startPlayback(currentItem);
                 })
                 .setNegativeButton("Kembali", (dialog, which) -> finish())
                 .show();
     }
 
     private void restorePosition() {
-        if (Item.LIVE.equals(type) || player == null) return;
-        long saved = prefs.getLong("pos_" + url.hashCode(), 0);
-        if (saved > 5000 && player.getCurrentPosition() < 1000) {
+        long saved = prefs.getLong("pos_" + currentItem.url, 0);
+        if (saved > 5000 && player.getDuration() > saved + 5000 && player.getCurrentPosition() < 2000) {
             player.seekTo(saved);
         }
     }
 
     private void savePosition() {
-        if (player == null || Item.LIVE.equals(type)) return;
-        prefs.edit().putLong("pos_" + url.hashCode(), player.getCurrentPosition()).apply();
+        if (!isLive && player != null && player.getCurrentPosition() > 0) {
+            prefs.edit().putLong("pos_" + currentItem.url, player.getCurrentPosition()).apply();
+        }
     }
 
     private void togglePlay() {
         if (player == null) return;
-        if (player.isPlaying()) player.pause();
-        else player.play();
-        updatePlayButton();
-        scheduleHideControls();
-    }
-
-    private void updatePlayButton() {
-        if (playButton != null) {
-            playButton.setText(player != null && player.isPlaying() ? "\u275A\u275A" : "\u25B6");
-        }
+        if (player.isPlaying()) player.pause(); else player.play();
+        scheduleHide();
     }
 
     private void seekBy(long deltaMs) {
@@ -307,40 +380,15 @@ public class PlayerActivity extends Activity {
         long target = Math.max(0, player.getCurrentPosition() + deltaMs);
         if (player.getDuration() > 0) target = Math.min(target, player.getDuration());
         player.seekTo(target);
-        scheduleHideControls();
+        scheduleHide();
     }
 
-    private void updateProgress() {
-        if (player == null) return;
-        long duration = player.getDuration();
-        long position = player.getCurrentPosition();
-        if (!userSeeking && duration > 0) {
-            seekBar.setProgress((int) (position * 1000 / duration));
-        }
-        timeView.setText(formatTime(position) + " / "
-                + (duration > 0 ? formatTime(duration) : "LIVE"));
-    }
-
-    private String formatTime(long ms) {
-        long totalSeconds = ms / 1000;
-        long hours = totalSeconds / 3600;
-        long minutes = (totalSeconds % 3600) / 60;
-        long seconds = totalSeconds % 60;
-        if (hours > 0) return String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds);
-        return String.format(Locale.ROOT, "%02d:%02d", minutes, seconds);
-    }
-
-    private boolean isFavorite() {
-        return prefs.getStringSet("favorites", new HashSet<>()).contains(url);
-    }
-
-    private void toggleFavorite() {
-        Set<String> favorites = new HashSet<>(
-                prefs.getStringSet("favorites", new HashSet<>()));
-        if (!favorites.remove(url)) favorites.add(url);
-        prefs.edit().putStringSet("favorites", favorites).apply();
-        favoriteButton.setText(isFavorite() ? "\u2764" : "\u2661");
-        scheduleHideControls();
+    private void toggleOrientation() {
+        int orientation = getResources().getConfiguration().orientation;
+        setRequestedOrientation(orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        scheduleHide();
     }
 
     private void enterPip() {
@@ -349,52 +397,71 @@ public class PlayerActivity extends Activity {
                     .setAspectRatio(new Rational(16, 9)).build();
             enterPictureInPictureMode(params);
         } catch (Exception e) {
-            Toast.makeText(this, "PiP tidak didukung perangkat ini", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "PiP tidak didukung di perangkat ini", Toast.LENGTH_SHORT).show();
         }
     }
 
-    private void toggleOrientation() {
-        int current = getResources().getConfiguration().orientation;
-        setRequestedOrientation(current == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
-        scheduleHideControls();
+    private boolean isFavorite() {
+        String saved = prefs.getString("favorites", "");
+        if (saved == null || saved.isEmpty()) return false;
+        for (String url : saved.split("\\n")) if (url.equals(currentItem.url)) return true;
+        return false;
+    }
+
+    private void toggleFavorite() {
+        Set<String> favorites = new HashSet<>();
+        String saved = prefs.getString("favorites", "");
+        if (saved != null && !saved.isEmpty()) {
+            for (String url : saved.split("\\n")) favorites.add(url);
+        }
+        if (favorites.contains(currentItem.url)) favorites.remove(currentItem.url);
+        else favorites.add(currentItem.url);
+        prefs.edit().putString("favorites", String.join("\n", favorites)).apply();
+        Toast.makeText(this, isFavorite() ? "Ditambah ke favorit" : "Dihapus dari favorit", Toast.LENGTH_SHORT).show();
+    }
+
+    private void updateProgress() {
+        if (player == null) return;
+        long duration = player.getDuration();
+        long position = player.getCurrentPosition();
+        if (duration > 0) {
+            seekBar.setProgress((int) (1000 * position / duration));
+            timeLabel.setText(formatTime(position) + " / " + formatTime(duration));
+        } else {
+            seekBar.setProgress(0);
+            timeLabel.setText(isLive ? "LIVE" : formatTime(position));
+        }
+    }
+
+    private String formatTime(long ms) {
+        long seconds = Math.max(0, ms / 1000);
+        long hours = seconds / 3600;
+        long minutes = (seconds % 3600) / 60;
+        long secs = seconds % 60;
+        if (hours > 0) return String.format(Locale.US, "%d:%02d:%02d", hours, minutes, secs);
+        return String.format(Locale.US, "%d:%02d", minutes, secs);
     }
 
     private void setControlsVisible(boolean visible) {
         controlsVisible = visible;
         controls.setVisibility(visible ? View.VISIBLE : View.GONE);
+        topBar.setVisibility(visible ? View.VISIBLE : View.GONE);
     }
 
-    private void scheduleHideControls() {
+    private void scheduleHide() {
         handler.removeCallbacks(hideControls);
-        handler.postDelayed(hideControls, 4000);
-    }
-
-    private void releasePlayer() {
-        if (player != null) {
-            player.release();
-            player = null;
-        }
-        if (playerView != null) playerView.setPlayer(null);
+        if (!controlsLocked) handler.postDelayed(hideControls, 4000);
     }
 
     @Override protected void onPause() {
         super.onPause();
         savePosition();
-        wasPlayingBeforePause = player != null && player.isPlaying();
         if (player != null && !isInPictureInPictureMode()) player.pause();
-    }
-
-    @Override protected void onResume() {
-        super.onResume();
-        if (player != null && wasPlayingBeforePause) player.play();
     }
 
     @Override protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
-        savePosition();
-        releasePlayer();
+        if (player != null) { player.release(); player = null; }
         super.onDestroy();
     }
 

@@ -77,7 +77,7 @@ public class PlayerActivity extends Activity {
         currentItem = itemFromExtras("");
         fallbackItem = itemFromExtras("fallback_");
         if (fallbackItem.url == null || fallbackItem.url.isEmpty()) fallbackItem = null;
-        isLive = currentItem.isLive();
+        isLive = Data.isLive(currentItem);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -115,16 +115,16 @@ public class PlayerActivity extends Activity {
     }
 
     private Item itemFromExtras(String prefix) {
-        Item item = new Item();
-        item.title = extra(prefix + "title", prefix.isEmpty() ? "Kepret TV" : "");
-        item.group = extra(prefix + "group", "");
-        item.url = extra(prefix + "url", "");
-        item.logo = extra(prefix + "logo", "");
-        item.source = extra(prefix + "source", "");
-        item.referrer = extra(prefix + "referrer", "");
-        item.userAgent = extra(prefix + "userAgent", "");
-        item.origin = extra(prefix + "origin", "");
-        item.licenseKey = extra(prefix + "licenseKey", "");
+        Item item = new Item(extra(prefix + "title", prefix.isEmpty() ? "Kepret TV" : ""), extra(prefix + "url", ""), extra(prefix + "logo", ""), extra(prefix + "group", ""), extra(prefix + "source", ""), extra(prefix + "referrer", ""), extra(prefix + "userAgent", ""), extra(prefix + "origin", ""), extra(prefix + "licenseKey", ""));
+        
+        
+        
+        
+        
+        
+        
+        
+        
         return item;
     }
 
@@ -330,7 +330,7 @@ public class PlayerActivity extends Activity {
             });
             playerView.setPlayer(player);
         } else {
-            KepretPlayer.prepare(this, player, item);
+            player.release(); player = KepretPlayer.create(this, item); player.addListener(new Player.Listener() { @Override public void onPlaybackStateChanged(int state) { spinner.setVisibility(state == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE); if (state == Player.STATE_READY && !isLive) restorePosition(); } @Override public void onIsPlayingChanged(boolean isPlaying) { playButton.setText(isPlaying ? "\u275A\u275A" : "\u25B6"); } @Override public void onPlayerError(PlaybackException error) { spinner.setVisibility(View.GONE); tryFallbackOrShowError(); } }); playerView.setPlayer(player);
         }
         player.setVolume(muted ? 0f : 1f);
         PlayerSettings.applyAspect(this, playerView);

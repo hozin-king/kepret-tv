@@ -3,6 +3,7 @@ name: Build & Release APK
 "on":
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -31,22 +32,23 @@ jobs:
         run: gradle assembleDebug --stacktrace
 
       - name: Siapkan file APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk KepretTV-v1.1.2.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk KepretTV-v1.1.3.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KepretTV-v1.1.2
-          path: KepretTV-v1.1.2.apk
+          name: KepretTV-v1.1.3
+          path: KepretTV-v1.1.3.apk
 
       - name: Terbitkan ke GitHub Releases
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          NOTES="Kepret TV v1.1.2 - UI player ala tangkapan layar KOKOTV: video di tengah, label kuning (mis. LIVE EVENT), kontrol bawah kunci, suara, sebelumnya, pause kuning besar, berikutnya, layar penuh, PiP, HQ, grid 5 kolom kartu aktif berbingkai kuning. Tombol HQ membuka Pengaturan Pemutar: Resolusi, Audio, Subtitle, Rasio Aspek. Video langsung di area player, Pilihan Sumber Siaran (mis. RCTI V+/R+), RCTI R+ diperbaiki, logo tidak terpotong, RecyclerView ringan, semua playlist dari logs otomatis dari GitHub: TV LOKAL, TV SPORT, TV MOVIE, LIVE EVENT, TV SPORT PREMIUM. Tanpa login. Unduh KepretTV-v1.1.2.apk lalu instal."
-          if gh release view v1.1.2 >/dev/null 2>&1; then
-            gh release upload v1.1.2 KepretTV-v1.1.2.apk --clobber
-            gh release edit v1.1.2 --title "Kepret TV v1.1.2" --notes "$NOTES"
+          NOTES="Kepret TV v1.1.3 - Perbaikan UI player: logo KEPRET TV satu baris, tombol header kuning kecil membulat, pemilih SUMBER playlist terpisah dari chip ALL/FAVORIT/grup, player tanpa placeholder dan tanpa tombol Sumber abu-abu, label kategori kuning di kiri atas video, kontrol overlay transparan otomatis hilang dengan play kuning besar di tengah, grid portrait 5 kolom kartu ringkas tanpa badge LIVE/hati, Pengaturan Pemutar modal gelap bertab RESOLUSI/AUDIO/SUBTITLE/RASIO ASPEK, layar penuh landscape dengan overlay yang sama. Ketuk channel langsung memutar sumber utama; dialog Pilihan Sumber Siaran dihapus dan sumber cadangan dicoba otomatis saat gagal. Playlist otomatis dari GitHub, RecyclerView ringan, HLS/DASH/Widevine, tanpa login."
+          if gh release view v1.1.3 >/dev/null 2>&1; then
+            gh release upload v1.1.3 KepretTV-v1.1.3.apk --clobber
+            gh release edit v1.1.3 --title "Kepret TV v1.1.3" --notes "$NOTES"
           else
-            gh release create v1.1.2 KepretTV-v1.1.2.apk --title "Kepret TV v1.1.2" --notes "$NOTES"
+            gh release create v1.1.3 KepretTV-v1.1.3.apk --title "Kepret TV v1.1.3" --notes "$NOTES"
           fi

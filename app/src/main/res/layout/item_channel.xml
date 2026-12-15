@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Kartu channel/film RecyclerView: kartu gelap membulat, logo,
-     nama putih, kategori kecil. -->
+<!-- Kartu channel/film RecyclerView: kartu gelap membulat, logo
+     fitCenter agar tidak terpotong, nama putih, kategori kecil. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -11,14 +11,15 @@
 
     <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="64dp">
+        android:layout_height="80dp">
 
         <ImageView
             android:id="@+id/imgLogo"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:adjustViewBounds="false"
             android:contentDescription="Logo channel"
-            android:padding="6dp"
+            android:padding="10dp"
             android:scaleType="fitCenter" />
 
         <TextView

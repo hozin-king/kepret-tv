@@ -4,6 +4,7 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,6 +23,12 @@ public class Item {
     public String type;
     /** Playlist asal: TV LOKAL, TV SPORT, TV MOVIE, LIVE EVENT, TV SPORT PREMIUM. */
     public String source;
+    /** Header stream dari playlist (#EXTVLCOPT), mis. RCTI R+ butuh referrer rctiplus. */
+    public String referrer = "";
+    public String userAgent = "";
+    public String origin = "";
+    /** URL lisensi Widevine dari #KODIPROP bila ada. */
+    public String licenseKey = "";
 
     public Item(String title, String group, String logo, String url, String type) {
         this(title, group, logo, url, type, "");
@@ -38,13 +45,20 @@ public class Item {
 
     public String encode() {
         return clean(title) + "\t" + clean(group) + "\t" + clean(logo) + "\t"
-                + clean(url) + "\t" + clean(type) + "\t" + clean(source);
+                + clean(url) + "\t" + clean(type) + "\t" + clean(source) + "\t"
+                + clean(referrer) + "\t" + clean(userAgent) + "\t" + clean(origin)
+                + "\t" + clean(licenseKey);
     }
 
     public static Item decode(String line) {
         String[] p = line.split("\t", -1);
         if (p.length < 5) return null;
-        return new Item(p[0], p[1], p[2], p[3], p[4], p.length > 5 ? p[5] : "");
+        Item item = new Item(p[0], p[1], p[2], p[3], p[4], p.length > 5 ? p[5] : "");
+        if (p.length > 6) item.referrer = p[6];
+        if (p.length > 7) item.userAgent = p[7];
+        if (p.length > 8) item.origin = p[8];
+        if (p.length > 9) item.licenseKey = p[9];
+        return item;
     }
 
     private static String clean(String s) {
@@ -57,7 +71,9 @@ public class Item {
  * Semua playlist dari logs diunduh dan di-host di repo ini oleh workflow
  * update-playlists.yml, lalu dimuat otomatis dari GitHub:
  * TV LOKAL, TV SPORT, TV MOVIE, LIVE EVENT, TV SPORT PREMIUM.
- * Bukan katalog contoh dan bukan input manual.
+ * Header stream (#EXTVLCOPT http-referrer/http-user-agent/http-origin,
+ * #KODIPROP license_key, dan format pipa URL|Referer=...) ikut dibaca
+ * agar channel seperti RCTI R+ bisa diputar.
  */
 class Data {
     private static final String RAW =
@@ -68,12 +84,11 @@ class Data {
     static final String URL_EVENT = RAW + "LIVE-EVENT.m3u";
     static final String URL_PREMIUM = RAW + "TV-SPORT-PREMIUM.m3u";
 
-    /** Unduh teks playlist. Dipanggil dari thread latar. */
     static String fetch(String address) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(address).openConnection();
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(30000);
-        conn.setRequestProperty("User-Agent", "KepretTV/1.1.0");
+        conn.setRequestProperty("User-Agent", "KepretTV/1.1.1");
         StringBuilder sb = new StringBuilder();
         try (BufferedReader br = new BufferedReader(
                 new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
@@ -89,6 +104,7 @@ class Data {
         List<Item> out = new ArrayList<>();
         if (text == null) return out;
         String title = null, group = "Umum", logo = "";
+        String referrer = "", userAgent = "", origin = "", licenseKey = "";
         for (String raw : text.split("\n")) {
             String line = raw.trim();
             if (line.isEmpty()) continue;
@@ -96,20 +112,70 @@ class Data {
                 group = attr(line, "group-title");
                 if (group.isEmpty()) group = "Umum";
                 logo = attr(line, "tvg-logo");
+                referrer = "";
+                userAgent = "";
+                origin = "";
+                licenseKey = "";
                 int quote = line.lastIndexOf('"');
                 int comma = line.indexOf(',', Math.max(quote, 0));
                 if (comma < 0) comma = line.lastIndexOf(',');
                 title = comma >= 0 ? line.substring(comma + 1).trim() : "Tanpa Judul";
+            } else if (line.startsWith("#EXTVLCOPT:")) {
+                String opt = line.substring("#EXTVLCOPT:".length());
+                int eq = opt.indexOf('=');
+                if (eq > 0) {
+                    String key = opt.substring(0, eq).trim().toLowerCase(Locale.ROOT);
+                    String value = opt.substring(eq + 1).trim();
+                    if (key.equals("http-referrer") || key.equals("http-referer")) referrer = value;
+                    else if (key.equals("http-user-agent")) userAgent = value;
+                    else if (key.equals("http-origin")) origin = value;
+                }
+            } else if (line.startsWith("#KODIPROP:")) {
+                String prop = line.substring("#KODIPROP:".length());
+                int eq = prop.indexOf('=');
+                if (eq > 0 && prop.substring(0, eq).trim().toLowerCase(Locale.ROOT)
+                        .endsWith("license_key")) {
+                    licenseKey = prop.substring(eq + 1).trim();
+                }
             } else if (!line.startsWith("#") && title != null) {
+                String url = line;
+                // Format pipa: https://.../index.m3u8|Referer=...&User-Agent=...
+                int pipe = url.indexOf('|');
+                if (pipe > 0) {
+                    String headers = url.substring(pipe + 1);
+                    url = url.substring(0, pipe);
+                    for (String pair : headers.split("&")) {
+                        int eq = pair.indexOf('=');
+                        if (eq <= 0) continue;
+                        String key = pair.substring(0, eq).trim().toLowerCase(Locale.ROOT);
+                        String value = decode(pair.substring(eq + 1).trim());
+                        if (key.equals("referer") || key.equals("referrer")) referrer = value;
+                        else if (key.equals("user-agent")) userAgent = value;
+                        else if (key.equals("origin")) origin = value;
+                    }
+                }
                 String type = detectType(title, group);
                 if (forcedType != null && !Item.SERIES.equals(type)) type = forcedType;
-                out.add(new Item(title, group, logo, line, type, source));
+                Item item = new Item(title, group, logo, url, type, source);
+                item.referrer = referrer;
+                item.userAgent = userAgent;
+                item.origin = origin;
+                item.licenseKey = licenseKey;
+                out.add(item);
                 title = null;
                 logo = "";
                 if (out.size() >= 8000) break;
             }
         }
         return out;
+    }
+
+    private static String decode(String value) {
+        try {
+            return URLDecoder.decode(value, StandardCharsets.UTF_8.name());
+        } catch (Exception e) {
+            return value;
+        }
     }
 
     private static String attr(String line, String name) {

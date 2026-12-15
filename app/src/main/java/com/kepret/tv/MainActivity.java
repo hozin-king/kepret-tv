@@ -2,6 +2,7 @@ package com.kepret.tv;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.PictureInPictureParams;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
@@ -17,9 +18,11 @@ import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.LruCache;
+import android.util.Rational;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -36,20 +39,14 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
+import java.io.BufferedReader;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
-import java.util.Date;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -60,886 +57,804 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Kepret TV - layar utama ala KOKOTV, ringan dengan RecyclerView.
- * Video diputar langsung di area player (ExoPlayer HLS/DASH/Widevine
- * dengan header stream playlist). Klik channel yang punya beberapa
- * sumber memunculkan dialog Pilihan Sumber Siaran (mis. RCTI: V+ / R+);
- * bila sumber gagal, otomatis mencoba sumber cadangan berikutnya.
- * Logo memakai fitCenter agar tidak terpotong.
- * Semua playlist dari logs dimuat otomatis dari GitHub: TV LOKAL,
- * TV SPORT, TV MOVIE, LIVE EVENT, TV SPORT PREMIUM.
+ * Layar utama Kepret TV ala tangkapan layar KOKOTV: header logo emas KEPRET TV,
+ * tombol kuning kotak membulat (cari/profil/refresh/pengaturan/power), chip kategori
+ * horizontal (ALL kuning aktif), area player hitam besar dengan video langsung diputar
+ * di tengah, label kuning kategori (mis. LIVE EVENT), kontrol bawah (kunci, suara,
+ * sebelumnya, pause kuning besar, berikutnya, layar penuh, PiP, HQ), lalu grid
+ * RecyclerView 5 kolom kartu gelap membulat, kartu aktif berbingkai kuning.
+ * Tanpa navigasi bawah. Logo fitCenter agar tidak terpotong. Klik channel yang punya
+ * beberapa sumber memunculkan dialog Pilihan Sumber Siaran (mis. RCTI V+/R+); tombol
+ * HQ membuka Pengaturan Pemutar (Resolusi, Audio, Subtitle, Rasio Aspek).
+ * Semua playlist dari logs dimuat otomatis dari GitHub, tanpa login.
  */
 public class MainActivity extends Activity {
-    private static final int BG = Color.parseColor("#050A1F");
-    private static final int SURFACE = Color.parseColor("#121A3D");
-    private static final int CARD = Color.parseColor("#10162E");
-    private static final int BORDER = Color.parseColor("#26325C");
-    private static final int GOLD = Color.parseColor("#FFC400");
-    private static final int YELLOW = Color.parseColor("#FFD400");
-    private static final int MUTED = Color.parseColor("#9AA3B2");
-    private static final int RED = Color.parseColor("#FF2E4D");
+    private static final int YELLOW = Color.rgb(255, 196, 0);
+    private static final int DARK_CARD = Color.rgb(16, 24, 52);
+    private static final int TEXT_DIM = Color.rgb(142, 155, 184);
 
-    private static final ExecutorService IMAGE_EXECUTOR = Executors.newFixedThreadPool(4);
-    private static final ExecutorService PLAYLIST_EXECUTOR = Executors.newSingleThreadExecutor();
-
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private final LruCache<String, Bitmap> logoCache =
-            new LruCache<String, Bitmap>(logoCacheSize()) {
-                @Override protected int sizeOf(String key, Bitmap value) {
-                    return value.getByteCount();
-                }
-            };
-
-    private SharedPreferences prefs;
-    private EditText searchBox;
-    private TextView statusText;
-    private TextView emptyText;
-    private TextView playerTitle;
-    private TextView playerGroup;
-    private TextView playerPlay;
-    private ImageView playerLogo;
-    private View playerFrame;
-    private View playerShade;
-    private PlayerView playerVideo;
-    private ScrollView settingsScroll;
-    private LinearLayout settingsContent;
-    private RecyclerView recyclerView;
-    private GridLayoutManager gridManager;
-    private ItemAdapter itemAdapter;
-    private ChipAdapter chipAdapter;
-
-    private final List<Item> lokalItems = new ArrayList<>();
-    private final List<Item> sportItems = new ArrayList<>();
-    private final List<Item> movieItems = new ArrayList<>();
-    private final List<Item> eventItems = new ArrayList<>();
-    private final List<Item> premiumItems = new ArrayList<>();
     private final List<Item> allItems = new ArrayList<>();
     private final List<Item> displayed = new ArrayList<>();
-    private final List<Item> history = new ArrayList<>();
-    private final List<String> chips = new ArrayList<>();
-    private final Set<String> favorites = new HashSet<>();
-    private final Set<String> triedUrls = new HashSet<>();
+    private final List<String> categories = new ArrayList<>();
+    private final Set<String> favorites = new LinkedHashSet<>();
+    private final List<String> history = new ArrayList<>();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService network = Executors.newFixedThreadPool(3);
+    private final ExecutorService logoPool = Executors.newFixedThreadPool(4);
+    private final LruCache<String, Bitmap> logoCache = new LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        @Override protected int sizeOf(String key, Bitmap value) { return value.getByteCount(); }
+    };
 
-    private String selectedChip = "ALL";
+    private RecyclerView chipList;
+    private RecyclerView gridList;
+    private ChipAdapter chipAdapter;
+    private ItemAdapter itemAdapter;
+    private TextView statusText;
+    private View searchBar;
+    private EditText searchInput;
+    private View playerFrame;
+    private PlayerView playerVideo;
+    private ImageView playerLogo;
+    private TextView playerBadge;
+    private TextView playerTitle;
+    private TextView playerGroup;
+    private Button btnLock;
+    private Button btnVolume;
+    private Button btnPrev;
+    private Button btnPlayPause;
+    private Button btnNext;
+    private Button playerFullscreen;
+    private Button btnPip;
+    private Button btnQuality;
+    private Button playerSource;
+    private SharedPreferences prefs;
+
+    private String selectedCategory = "ALL";
     private String query = "";
     private Item selectedItem;
     private Item playingItem;
+    private List<Item> currentAlternatives = new ArrayList<>();
+    private final Set<String> triedUrls = new LinkedHashSet<>();
     private ExoPlayer exoPlayer;
-    private boolean loading;
-    private boolean wasPlayingBeforePause;
-    private final Runnable searchRunnable = () -> renderList(true);
-
-    private static int logoCacheSize() {
-        long max = Runtime.getRuntime().maxMemory() / 8;
-        return (int) Math.max(8 * 1024 * 1024, Math.min(max, 24 * 1024 * 1024));
-    }
-
-    private static class PlaylistSource {
-        final String name;
-        final String url;
-        final String cache;
-        final String type;
-        final List<Item> items;
-        PlaylistSource(String name, String url, String cache, String type, List<Item> items) {
-            this.name = name;
-            this.url = url;
-            this.cache = cache;
-            this.type = type;
-            this.items = items;
-        }
-    }
-
-    private List<PlaylistSource> playlistSources() {
-        return Arrays.asList(
-                new PlaylistSource("TV LOKAL", Data.URL_LOKAL, "tv-lokal.m3u", Item.LIVE, lokalItems),
-                new PlaylistSource("TV SPORT", Data.URL_SPORT, "tv-sport.m3u", Item.LIVE, sportItems),
-                new PlaylistSource("TV MOVIE", Data.URL_MOVIE, "tv-movie.m3u", Item.MOVIE, movieItems),
-                new PlaylistSource("LIVE EVENT", Data.URL_EVENT, "live-event.m3u", Item.LIVE, eventItems),
-                new PlaylistSource("TV SPORT PREMIUM", Data.URL_PREMIUM, "tv-sport-premium.m3u", Item.LIVE, premiumItems));
-    }
+    private boolean controlsLocked;
+    private boolean muted;
+    private Runnable pendingSearch;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        prefs = getSharedPreferences("kepret_tv", MODE_PRIVATE);
-        prefs.edit().remove("playlist_items").remove("playlist_name")
-                .remove("playlist_url").remove("xtream_server")
-                .remove("xtream_user").remove("xtream_pass").apply();
-        loadFavoritesAndHistory();
         setContentView(R.layout.activity_main);
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
-        bindViews();
-        setupHeader();
-        setupRecyclerViews();
-        setupSearch();
-        rebuildChips();
-        renderList(false);
-        loadPlaylists(false);
-    }
+        prefs = getSharedPreferences("kepret", MODE_PRIVATE);
+        loadFavorites();
+        loadHistory();
 
-    @Override protected void onResume() {
-        super.onResume();
-        if (exoPlayer != null && wasPlayingBeforePause) exoPlayer.play();
-        if ("FAVORIT".equals(selectedChip) || "RIWAYAT".equals(selectedChip)) {
-            renderList(false);
-        }
-    }
-
-    @Override protected void onPause() {
-        super.onPause();
-        wasPlayingBeforePause = exoPlayer != null && exoPlayer.isPlaying();
-        if (exoPlayer != null) exoPlayer.pause();
-    }
-
-    @Override protected void onDestroy() {
-        releasePlayer();
-        super.onDestroy();
-    }
-
-    @Override public void onConfigurationChanged(Configuration newConfig) {
-        super.onConfigurationChanged(newConfig);
-        adjustPlayerHeight();
-        renderList(false);
-    }
-
-    @Override public void onBackPressed() {
-        if (settingsScroll.getVisibility() == View.VISIBLE) {
-            settingsScroll.setVisibility(View.GONE);
-        } else if (searchBox.getVisibility() == View.VISIBLE) {
-            searchBox.setText("");
-            searchBox.setVisibility(View.GONE);
-        } else if (!"ALL".equals(selectedChip)) {
-            selectChip("ALL");
-        } else {
-            super.onBackPressed();
-        }
-    }
-
-    private void bindViews() {
-        searchBox = findViewById(R.id.searchBox);
+        chipList = findViewById(R.id.chipList);
+        gridList = findViewById(R.id.gridList);
         statusText = findViewById(R.id.statusText);
-        emptyText = findViewById(R.id.emptyText);
+        searchBar = findViewById(R.id.searchBar);
+        searchInput = findViewById(R.id.searchInput);
+        playerFrame = findViewById(R.id.playerFrame);
+        playerVideo = findViewById(R.id.playerVideo);
+        playerLogo = findViewById(R.id.playerLogo);
+        playerBadge = findViewById(R.id.playerBadge);
         playerTitle = findViewById(R.id.playerTitle);
         playerGroup = findViewById(R.id.playerGroup);
-        playerPlay = findViewById(R.id.playerPlay);
-        playerLogo = findViewById(R.id.playerLogo);
-        playerFrame = findViewById(R.id.playerFrame);
-        playerShade = findViewById(R.id.playerShade);
-        playerVideo = findViewById(R.id.playerVideo);
-        settingsScroll = findViewById(R.id.settingsScroll);
-        settingsContent = findViewById(R.id.settingsContent);
-        recyclerView = findViewById(R.id.recyclerView);
-        searchBox.setBackground(rounded(SURFACE, 12, BORDER, 1));
-        playerFrame.setBackground(rounded(Color.BLACK, 16, BORDER, 1));
-        playerPlay.setText("\u25B6  Tonton");
-        playerPlay.setBackground(rounded(YELLOW, 22, Color.TRANSPARENT, 0));
-        TextView sourceButton = findViewById(R.id.playerSource);
-        sourceButton.setBackground(rounded(Color.parseColor("#CC121A3D"), 22, BORDER, 1));
-        TextView fullscreenButton = findViewById(R.id.playerFullscreen);
-        fullscreenButton.setBackground(rounded(Color.parseColor("#CC121A3D"), 22, BORDER, 1));
-        View.OnClickListener playClick = v -> toggleInlinePlay();
-        playerPlay.setOnClickListener(playClick);
-        playerFrame.setOnClickListener(playClick);
-        sourceButton.setOnClickListener(v -> {
-            Item item = playingItem != null ? playingItem : selectedItem;
-            if (item != null) showSourceDialog(item);
-            else Toast.makeText(this, "Playlist masih dimuat...", Toast.LENGTH_SHORT).show();
-        });
-        fullscreenButton.setOnClickListener(v -> {
-            Item item = playingItem != null ? playingItem : selectedItem;
-            if (item != null) openFullscreen(item);
-            else Toast.makeText(this, "Playlist masih dimuat...", Toast.LENGTH_SHORT).show();
-        });
-        adjustPlayerHeight();
+        btnLock = findViewById(R.id.btnLock);
+        btnVolume = findViewById(R.id.btnVolume);
+        btnPrev = findViewById(R.id.btnPrev);
+        btnPlayPause = findViewById(R.id.btnPlayPause);
+        btnNext = findViewById(R.id.btnNext);
+        playerFullscreen = findViewById(R.id.playerFullscreen);
+        btnPip = findViewById(R.id.btnPip);
+        btnQuality = findViewById(R.id.btnQuality);
+        playerSource = findViewById(R.id.playerSource);
+
+        setHeaderIcons();
+        setPlayerIcons();
+        setupLists();
+        setupActions();
+        PlayerSettings.applyAspect(this, playerVideo);
+        loadCachedPlaylists();
+        refreshPlaylists();
     }
 
-    private void adjustPlayerHeight() {
-        if (playerFrame == null) return;
-        float widthDp = getResources().getDisplayMetrics().widthPixels
-                / getResources().getDisplayMetrics().density;
-        float heightDp = getResources().getDisplayMetrics().heightPixels
-                / getResources().getDisplayMetrics().density;
-        ViewGroup.LayoutParams lp = playerFrame.getLayoutParams();
-        lp.height = dp(widthDp > heightDp ? 210 : 230);
-        playerFrame.setLayoutParams(lp);
+    private void setHeaderIcons() {
+        ((Button) findViewById(R.id.btnSearch)).setText("\uD83D\uDD0D");
+        ((Button) findViewById(R.id.btnProfile)).setText("\uD83D\uDC64");
+        ((Button) findViewById(R.id.btnRefresh)).setText("\u21BB");
+        ((Button) findViewById(R.id.btnSettings)).setText("\u2699");
+        ((Button) findViewById(R.id.btnPower)).setText("\u23FB");
     }
 
-    private void setupHeader() {
-        int[] ids = {R.id.btnSearch, R.id.btnProfile, R.id.btnRefresh,
-                R.id.btnSettings, R.id.btnPower};
-        String[] icons = {"\uD83D\uDD0D", "\uD83D\uDC64", "\u27F3", "\u2699", "\u23FB"};
-        for (int i = 0; i < ids.length; i++) {
-            TextView button = findViewById(ids[i]);
-            button.setText(icons[i]);
-            button.setBackground(rounded(YELLOW, 10, Color.TRANSPARENT, 0));
-            button.setOnFocusChangeListener((v, hasFocus) -> v.setBackground(
-                    rounded(YELLOW, 10, hasFocus ? Color.WHITE : Color.TRANSPARENT, hasFocus ? 3 : 0)));
-        }
-        findViewById(R.id.btnSearch).setOnClickListener(v -> {
-            boolean show = searchBox.getVisibility() != View.VISIBLE;
-            searchBox.setVisibility(show ? View.VISIBLE : View.GONE);
-            if (show) searchBox.requestFocus();
-            else searchBox.setText("");
-        });
-        findViewById(R.id.btnProfile).setOnClickListener(v -> selectChip("FAVORIT"));
-        findViewById(R.id.btnRefresh).setOnClickListener(v -> loadPlaylists(true));
-        findViewById(R.id.btnSettings).setOnClickListener(v -> toggleSettings());
-        findViewById(R.id.btnPower).setOnClickListener(v -> finish());
+    private void setPlayerIcons() {
+        btnLock.setText("\uD83D\uDD13");
+        btnVolume.setText("\uD83D\uDD0A");
+        btnPrev.setText("\u23EE");
+        btnPlayPause.setText("\u25B6");
+        btnNext.setText("\u23ED");
+        playerFullscreen.setText("\u26F6");
     }
 
-    private void setupRecyclerViews() {
-        RecyclerView chipRecycler = findViewById(R.id.chipRecycler);
-        chipRecycler.setLayoutManager(
-                new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false));
-        chipRecycler.setHasFixedSize(true);
-        chipRecycler.setItemAnimator(null);
+    private void setupLists() {
         chipAdapter = new ChipAdapter();
-        chipRecycler.setAdapter(chipAdapter);
+        chipList.setLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false));
+        chipList.setAdapter(chipAdapter);
+        chipList.setHasFixedSize(true);
 
-        gridManager = new GridLayoutManager(this, spanCount());
-        recyclerView.setLayoutManager(gridManager);
-        recyclerView.setHasFixedSize(true);
-        recyclerView.setItemAnimator(null);
-        recyclerView.setItemViewCacheSize(20);
-        recyclerView.getRecycledViewPool().setMaxRecycledViews(0, 30);
-        int spacing = dp(6);
-        recyclerView.addItemDecoration(new RecyclerView.ItemDecoration() {
-            @Override public void getItemOffsets(Rect outRect, View view,
-                                                 RecyclerView parent, RecyclerView.State state) {
-                outRect.set(spacing, spacing, spacing, spacing);
-            }
-        });
         itemAdapter = new ItemAdapter();
-        recyclerView.setAdapter(itemAdapter);
-    }
-
-    private void setupSearch() {
-        searchBox.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void afterTextChanged(Editable s) {
-                query = s.toString();
-                mainHandler.removeCallbacks(searchRunnable);
-                mainHandler.postDelayed(searchRunnable, 250);
+        gridList.setLayoutManager(new GridLayoutManager(this, gridColumns()));
+        gridList.setAdapter(itemAdapter);
+        gridList.setHasFixedSize(true);
+        gridList.setItemViewCacheSize(20);
+        gridList.addItemDecoration(new RecyclerView.ItemDecoration() {
+            @Override public void getItemOffsets(Rect outRect, View view, RecyclerView parent, RecyclerView.State state) {
+                int gap = dp(6);
+                outRect.set(gap, gap, gap, gap);
             }
         });
     }
 
-    private int spanCount() {
-        float widthDp = getResources().getDisplayMetrics().widthPixels
-                / getResources().getDisplayMetrics().density;
+    private int gridColumns() {
+        int widthDp = getResources().getConfiguration().screenWidthDp;
         if (widthDp >= 560) return 5;
         if (widthDp >= 400) return 4;
         return 3;
     }
 
-    // ---------- Semua playlist dari logs, otomatis dari GitHub ----------
-
-    private void loadPlaylists(boolean force) {
-        if (loading) return;
-        loading = true;
-        statusText.setText("Memuat semua playlist dari GitHub...");
-        List<PlaylistSource> sources = playlistSources();
-        PLAYLIST_EXECUTOR.execute(() -> {
-            if (!force && allItems.isEmpty()) {
-                boolean anyCache = false;
-                List<List<Item>> cached = new ArrayList<>();
-                for (PlaylistSource source : sources) {
-                    List<Item> items = Data.parseM3u(readCache(source.cache), source.type, source.name);
-                    cached.add(items);
-                    if (!items.isEmpty()) anyCache = true;
-                }
-                if (anyCache) {
-                    mainHandler.post(() -> {
-                        for (int i = 0; i < sources.size(); i++) {
-                            replaceItems(sources.get(i).items, cached.get(i));
-                        }
-                        mergeAll(); rebuildChips(); renderList(false);
-                    });
-                }
+    private void setupActions() {
+        findViewById(R.id.btnSearch).setOnClickListener(v -> {
+            boolean show = searchBar.getVisibility() != View.VISIBLE;
+            searchBar.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (show) searchInput.requestFocus();
+            else { searchInput.setText(""); query = ""; render(); }
+        });
+        findViewById(R.id.btnSearchClose).setOnClickListener(v -> {
+            searchBar.setVisibility(View.GONE);
+            searchInput.setText("");
+            query = "";
+            render();
+        });
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (pendingSearch != null) mainHandler.removeCallbacks(pendingSearch);
+                String text = s.toString();
+                pendingSearch = () -> { query = text.trim().toLowerCase(Locale.ROOT); render(); };
+                mainHandler.postDelayed(pendingSearch, 250);
             }
-            boolean anyNetwork = false;
-            for (PlaylistSource source : sources) {
+            @Override public void afterTextChanged(Editable s) {}
+        });
+        findViewById(R.id.btnRefresh).setOnClickListener(v -> {
+            toast("Memuat ulang semua playlist dari GitHub...");
+            refreshPlaylists();
+        });
+        findViewById(R.id.btnProfile).setOnClickListener(v -> showProfile());
+        findViewById(R.id.btnSettings).setOnClickListener(v -> showSettings());
+        findViewById(R.id.btnPower).setOnClickListener(v -> finish());
+        playerFrame.setOnClickListener(v -> toggleInlinePlayback());
+        btnPlayPause.setOnClickListener(v -> toggleInlinePlayback());
+        btnPrev.setOnClickListener(v -> playRelative(-1));
+        btnNext.setOnClickListener(v -> playRelative(1));
+        btnLock.setOnClickListener(v -> toggleLock());
+        btnVolume.setOnClickListener(v -> toggleMute());
+        btnPip.setOnClickListener(v -> enterPip());
+        btnQuality.setOnClickListener(v -> PlayerSettings.show(this, exoPlayer, playerVideo));
+        playerSource.setOnClickListener(v -> {
+            Item item = playingItem != null ? playingItem : selectedItem;
+            if (item == null) toast("Pilih channel dulu");
+            else showSourceChooser(item);
+        });
+        playerFullscreen.setOnClickListener(v -> openFullscreen());
+    }
+
+    private void toggleLock() {
+        controlsLocked = !controlsLocked;
+        btnLock.setText(controlsLocked ? "\uD83D\uDD12" : "\uD83D\uDD13");
+        boolean enabled = !controlsLocked;
+        btnVolume.setEnabled(enabled);
+        btnPrev.setEnabled(enabled);
+        btnPlayPause.setEnabled(enabled);
+        btnNext.setEnabled(enabled);
+        playerFullscreen.setEnabled(enabled);
+        btnPip.setEnabled(enabled);
+        btnQuality.setEnabled(enabled);
+        playerSource.setEnabled(enabled);
+        toast(controlsLocked ? "Kontrol dikunci" : "Kontrol dibuka");
+    }
+
+    private void toggleMute() {
+        muted = !muted;
+        if (exoPlayer != null) exoPlayer.setVolume(muted ? 0f : 1f);
+        btnVolume.setText(muted ? "\uD83D\uDD07" : "\uD83D\uDD0A");
+        toast(muted ? "Suara dimatikan" : "Suara dinyalakan");
+    }
+
+    private void playRelative(int delta) {
+        if (displayed.isEmpty()) { toast("Belum ada channel"); return; }
+        Item current = playingItem != null ? playingItem : selectedItem;
+        int index = current == null ? -1 : displayed.indexOf(current);
+        int next = index < 0 ? 0 : (index + delta + displayed.size()) % displayed.size();
+        Item item = displayed.get(next);
+        gridList.smoothScrollToPosition(next);
+        playInline(item);
+    }
+
+    private void enterPip() {
+        if (playingItem == null || exoPlayer == null) { toast("Putar channel dulu untuk PiP"); return; }
+        try {
+            PictureInPictureParams params = new PictureInPictureParams.Builder()
+                    .setAspectRatio(new Rational(16, 9)).build();
+            enterPictureInPictureMode(params);
+        } catch (Exception e) {
+            toast("PiP tidak didukung di perangkat ini");
+        }
+    }
+
+    @Override public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+    }
+
+    // ---- Playlist otomatis dari GitHub ----
+
+    private void loadCachedPlaylists() {
+        List<Item> cached = new ArrayList<>();
+        for (String[] source : Item.SOURCES) {
+            String text = prefs.getString("playlist_" + source[0], null);
+            if (text != null) cached.addAll(Item.parse(text, source[0]));
+        }
+        if (!cached.isEmpty()) {
+            allItems.clear();
+            allItems.addAll(cached);
+            statusText.setText(allItems.size() + " channel & film (cache) \u2022 memperbarui dari GitHub...");
+            rebuildCategories();
+            render();
+        }
+    }
+
+    private void refreshPlaylists() {
+        network.execute(() -> {
+            List<Item> fresh = new ArrayList<>();
+            int ok = 0;
+            for (String[] source : Item.SOURCES) {
                 try {
-                    String text = Data.fetch(source.url);
-                    List<Item> items = Data.parseM3u(text, source.type, source.name);
-                    if (!items.isEmpty()) {
-                        anyNetwork = true;
-                        writeCache(source.cache, text);
-                        mainHandler.post(() -> {
-                            replaceItems(source.items, items);
-                            mergeAll(); rebuildChips(); renderList(false);
-                        });
+                    String text = download(source[1]);
+                    if (text != null && text.contains("#EXTINF")) {
+                        prefs.edit().putString("playlist_" + source[0], text).apply();
+                        fresh.addAll(Item.parse(text, source[0]));
+                        ok++;
                     }
                 } catch (Exception ignored) {}
             }
-            boolean success = anyNetwork;
+            int loaded = ok;
             mainHandler.post(() -> {
-                loading = false;
-                if (success) {
-                    prefs.edit().putLong("last_loaded", System.currentTimeMillis()).apply();
-                    if (force) Toast.makeText(this,
-                            "Semua playlist diperbarui dari GitHub", Toast.LENGTH_SHORT).show();
+                if (!fresh.isEmpty()) {
+                    allItems.clear();
+                    allItems.addAll(fresh);
+                    rebuildCategories();
+                    render();
+                    statusText.setText(allItems.size() + " channel & film dari " + loaded + " playlist GitHub \u2022 tanpa login");
                 } else if (allItems.isEmpty()) {
-                    Toast.makeText(this,
-                            "Gagal memuat playlist dari GitHub. Periksa koneksi lalu tekan refresh.",
-                            Toast.LENGTH_LONG).show();
+                    statusText.setText("Gagal memuat playlist dari GitHub. Periksa internet lalu tekan refresh.");
+                } else {
+                    statusText.setText(allItems.size() + " channel & film (cache) \u2022 GitHub tidak terjangkau");
                 }
-                renderList(false);
             });
         });
     }
 
-    private void replaceItems(List<Item> target, List<Item> source) {
-        target.clear();
-        target.addAll(source);
-    }
-
-    private void mergeAll() {
-        allItems.clear();
-        allItems.addAll(lokalItems);
-        allItems.addAll(sportItems);
-        allItems.addAll(movieItems);
-        allItems.addAll(eventItems);
-        allItems.addAll(premiumItems);
-    }
-
-    private String readCache(String name) {
-        try (FileInputStream in = new FileInputStream(new File(getFilesDir(), name))) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            int n;
-            while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
-            return out.toString(StandardCharsets.UTF_8.name());
-        } catch (Exception e) {
-            return null;
+    private String download(String address) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(30000);
+        connection.setRequestProperty("User-Agent", "KepretTV/1.1.2");
+        try (InputStream in = connection.getInputStream();
+             BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            StringBuilder builder = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) builder.append(line).append('\n');
+            return builder.toString();
+        } finally {
+            connection.disconnect();
         }
     }
 
-    private void writeCache(String name, String text) {
-        try (FileOutputStream out = new FileOutputStream(new File(getFilesDir(), name))) {
-            out.write(text.getBytes(StandardCharsets.UTF_8));
-        } catch (Exception ignored) {}
-    }
-
-    // ---------- Filter, chip, grid ----------
-
-    private void rebuildChips() {
-        chips.clear();
-        chips.add("ALL");
-        chips.add("TV LOKAL");
-        chips.add("TV SPORT");
-        chips.add("TV MOVIE");
-        chips.add("LIVE EVENT");
-        chips.add("TV SPORT PREMIUM");
-        chips.add("FAVORIT");
-        if (!history.isEmpty()) chips.add("RIWAYAT");
+    private void rebuildCategories() {
+        categories.clear();
+        categories.add("ALL");
+        for (String[] source : Item.SOURCES) categories.add(source[0]);
+        categories.add("FAVORIT");
+        if (!history.isEmpty()) categories.add("RIWAYAT");
         Set<String> groups = new LinkedHashSet<>();
-        for (Item item : allItems) groups.add(item.group);
-        for (String group : groups) {
-            String label = group.toUpperCase(Locale.ROOT);
-            if (!chips.contains(label)) chips.add(label);
-        }
-        if (chipAdapter != null) chipAdapter.notifyDataSetChanged();
+        for (Item item : allItems) if (!item.group.isEmpty()) groups.add(item.group);
+        for (String group : groups) if (!categories.contains(group)) categories.add(group);
+        if (!categories.contains(selectedCategory)) selectedCategory = "ALL";
+        chipAdapter.notifyDataSetChanged();
     }
 
-    private void selectChip(String label) {
-        settingsScroll.setVisibility(View.GONE);
-        selectedChip = label;
-        if (playingItem == null) selectedItem = null;
-        if (chipAdapter != null) chipAdapter.notifyDataSetChanged();
-        renderList(true);
-    }
-
-    private void renderList(boolean scrollTop) {
-        if (itemAdapter == null) return;
+    private void render() {
         displayed.clear();
-        String q = query.trim().toLowerCase(Locale.ROOT);
-        boolean hideAdult = prefs.getBoolean("hide_adult", true);
-        List<Item> source = "RIWAYAT".equals(selectedChip) ? history : allItems;
-        for (Item item : source) {
-            if (hideAdult && isAdult(item)) continue;
-            if (!q.isEmpty() && !item.title.toLowerCase(Locale.ROOT).contains(q)
-                    && !item.group.toLowerCase(Locale.ROOT).contains(q)) continue;
-            if (!matchesChip(item)) continue;
+        for (Item item : allItems) {
+            if (!matchesCategory(item)) continue;
+            if (!query.isEmpty() && !item.title.toLowerCase(Locale.ROOT).contains(query)
+                    && !item.group.toLowerCase(Locale.ROOT).contains(query)) continue;
             displayed.add(item);
         }
-        gridManager.setSpanCount(spanCount());
         itemAdapter.notifyDataSetChanged();
-        if (scrollTop) recyclerView.scrollToPosition(0);
-        emptyText.setVisibility(displayed.isEmpty() ? View.VISIBLE : View.GONE);
-        emptyText.setText(loading ? "Memuat semua playlist dari GitHub..."
-                : "Tidak ada konten. Tekan tombol refresh untuk memuat ulang dari GitHub.");
-        statusText.setText(displayed.size() + " konten \u2022 " + selectedChip
-                + " \u2022 total " + allItems.size()
-                + (loading ? " \u2022 memuat..." : ""));
-        if (selectedItem == null && !displayed.isEmpty()) setPreview(displayed.get(0));
-    }
-
-    private boolean matchesChip(Item item) {
-        switch (selectedChip) {
-            case "ALL":
-            case "RIWAYAT":
-                return true;
-            case "TV LOKAL":
-            case "TV SPORT":
-            case "TV MOVIE":
-            case "LIVE EVENT":
-            case "TV SPORT PREMIUM":
-                return selectedChip.equalsIgnoreCase(item.source);
-            case "FAVORIT":
-                return favorites.contains(item.url);
-            default:
-                return item.group.equalsIgnoreCase(selectedChip);
+        if (displayed.isEmpty() && !allItems.isEmpty()) {
+            statusText.setText("Tidak ada hasil untuk kategori/pencarian ini.");
+        } else if (!allItems.isEmpty()) {
+            statusText.setText(displayed.size() + " dari " + allItems.size() + " channel & film \u2022 " + selectedCategory);
         }
     }
 
-    private boolean isAdult(Item item) {
-        String s = (item.title + " " + item.group).toLowerCase(Locale.ROOT);
-        return s.contains("adult") || s.contains("dewasa") || s.contains("18+")
-                || s.contains("xxx") || s.contains("porn");
+    private boolean matchesCategory(Item item) {
+        if ("ALL".equals(selectedCategory)) return true;
+        if ("FAVORIT".equals(selectedCategory)) return favorites.contains(item.url);
+        if ("RIWAYAT".equals(selectedCategory)) return history.contains(item.url);
+        for (String[] source : Item.SOURCES) {
+            if (source[0].equals(selectedCategory)) return source[0].equals(item.source);
+        }
+        return selectedCategory.equals(item.group);
     }
 
-    // ---------- Pilihan Sumber Siaran ----------
+    // ---- Player inline di area player ----
 
-    /** Nama dasar channel tanpa penanda sumber/kualitas: RCTI R+ -> RCTI. */
-    private String baseTitle(String title) {
-        String s = title.toUpperCase(Locale.ROOT)
-                .replace("(", " ").replace(")", " ").replace("[", " ").replace("]", " ")
-                .replace("-", " ").replace("_", " ").replace("|", " ");
-        String[] suffixes = {" R+", " V+", " FHD", " UHD", " HD", " SD", " 4K", " PLUS", " LIVE"};
-        boolean changed = true;
-        while (changed) {
-            changed = false;
-            s = s.trim();
-            for (String suffix : suffixes) {
-                if (s.endsWith(suffix)) {
-                    s = s.substring(0, s.length() - suffix.length());
-                    changed = true;
-                }
-            }
+    private void chooseSourceOrPlay(Item item) {
+        selectedItem = item;
+        List<Item> alternatives = alternativesFor(item);
+        if (item.isLive() && alternatives.size() > 1) showSourceChooser(item, alternatives);
+        else playInline(item);
+    }
+
+    private List<Item> alternativesFor(Item item) {
+        String base = baseName(item.title);
+        Map<String, Item> byUrl = new LinkedHashMap<>();
+        byUrl.put(item.url, item);
+        for (Item other : allItems) {
+            if (other.isLive() && base.equals(baseName(other.title))) byUrl.put(other.url, other);
         }
-        return s.replaceAll(" +", " ").trim();
+        List<Item> result = new ArrayList<>(byUrl.values());
+        result.sort((a, b) -> {
+            int byLabel = sourceLabel(a).compareTo(sourceLabel(b));
+            return byLabel != 0 ? byLabel : a.title.compareToIgnoreCase(b.title);
+        });
+        if (result.size() > 12) return new ArrayList<>(result.subList(0, 12));
+        return result;
+    }
+
+    private String baseName(String title) {
+        String name = title == null ? "" : title.trim().toUpperCase(Locale.ROOT);
+        name = name.replaceAll("[^A-Z0-9+ ]", " ").replaceAll("\\s+", " ").trim();
+        Set<String> suffixes = new LinkedHashSet<>(Arrays.asList("R+", "V+", "HD", "FHD", "UHD", "4K", "SD", "PLUS", "LIVE"));
+        String[] parts = name.split(" ");
+        int end = parts.length;
+        while (end > 1 && suffixes.contains(parts[end - 1])) end--;
+        StringBuilder builder = new StringBuilder();
+        for (int i = 0; i < end; i++) {
+            if (builder.length() > 0) builder.append(' ');
+            builder.append(parts[i]);
+        }
+        return builder.toString();
     }
 
     private String sourceLabel(Item item) {
-        String upper = item.title.toUpperCase(Locale.ROOT);
-        String label;
-        if (upper.contains("R+")) label = "R+";
-        else if (upper.contains("V+")) label = "V+";
-        else label = item.source.isEmpty() ? item.group : item.source;
-        String format = item.url.toLowerCase(Locale.ROOT).contains(".mpd") ? "DASH" : "HLS";
-        return label + " \u2022 " + item.source + " \u2022 " + format;
+        String title = item.title == null ? "" : item.title.toUpperCase(Locale.ROOT);
+        if (title.endsWith(" R+")) return "R+";
+        if (title.endsWith(" V+")) return "V+";
+        String url = item.url == null ? "" : item.url.toLowerCase(Locale.ROOT);
+        if (url.contains("rctiplus") || url.contains("r-plus")) return "R+";
+        if (url.contains("visionplus") || url.endsWith(".mpd")) return "V+";
+        return item.source;
     }
 
-    private List<Item> findAlternatives(Item item) {
-        String base = baseTitle(item.title);
-        Map<String, Item> byUrl = new LinkedHashMap<>();
-        byUrl.put(item.url, item);
-        for (Item candidate : allItems) {
-            if (baseTitle(candidate.title).equals(base)) {
-                byUrl.putIfAbsent(candidate.url, candidate);
-            }
-        }
-        List<Item> alternatives = new ArrayList<>(byUrl.values());
-        alternatives.sort(Comparator.comparing(this::sourceLabel));
-        if (alternatives.size() > 12) alternatives = alternatives.subList(0, 12);
-        return alternatives;
+    private String streamKind(Item item) {
+        String url = item.url == null ? "" : item.url.toLowerCase(Locale.ROOT);
+        if (url.contains(".mpd")) return "DASH";
+        if (url.contains(".m3u8")) return "HLS";
+        return "STREAM";
     }
 
-    private void chooseSourceOrPlay(Item item) {
-        List<Item> alternatives = findAlternatives(item);
-        if (alternatives.size() > 1 && Item.LIVE.equals(item.type)) {
-            showSourceDialog(item, alternatives);
-        } else {
-            triedUrls.clear();
-            playInline(item);
-        }
+    private void showSourceChooser(Item item) {
+        showSourceChooser(item, alternativesFor(item));
     }
 
-    private void showSourceDialog(Item item) {
-        showSourceDialog(item, findAlternatives(item));
-    }
-
-    private void showSourceDialog(Item item, List<Item> alternatives) {
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(18), dp(16), dp(18), dp(12));
-        content.setBackgroundColor(BG);
-        TextView title = new TextView(this);
-        title.setText("Pilihan Sumber Siaran");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(19);
-        title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
-        content.addView(title);
-        TextView subtitle = new TextView(this);
-        subtitle.setText(baseTitle(item.title));
-        subtitle.setTextColor(GOLD);
-        subtitle.setTextSize(14);
-        subtitle.setPadding(0, dp(4), 0, dp(12));
-        content.addView(subtitle);
-
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout rows = new LinearLayout(this);
-        rows.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(rows);
-        content.addView(scroll);
-
-        AlertDialog dialog = new AlertDialog.Builder(this).setView(content).create();
-        for (Item alternative : alternatives) {
-            boolean current = playingItem != null && playingItem.url.equals(alternative.url);
-            TextView row = new TextView(this);
-            row.setText(sourceLabel(alternative) + "\n" + alternative.title
-                    + " \u2022 " + alternative.group);
-            row.setTextColor(current ? Color.BLACK : Color.WHITE);
-            row.setTextSize(15);
-            row.setPadding(dp(16), dp(13), dp(16), dp(13));
-            row.setBackground(rounded(current ? YELLOW : SURFACE, 12,
-                    current ? Color.TRANSPARENT : BORDER, current ? 0 : 1));
-            row.setClickable(true);
-            row.setFocusable(true);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.bottomMargin = dp(8);
-            row.setLayoutParams(lp);
-            row.setOnClickListener(v -> {
-                dialog.dismiss();
-                triedUrls.clear();
-                playInline(alternative);
-            });
-            rows.addView(row);
-        }
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(BG));
-        }
-        dialog.show();
-    }
-
-    // ---------- Video langsung di area player ----------
-
-    private void setPreview(Item item) {
+    private void showSourceChooser(Item item, List<Item> alternatives) {
         selectedItem = item;
-        playerTitle.setText(item.title);
-        String label = Item.LIVE.equals(item.type) ? "LIVE"
-                : Item.SERIES.equals(item.type) ? "SERIES" : "FILM";
-        playerGroup.setText(item.group
-                + (item.source.isEmpty() ? "" : " \u2022 " + item.source)
-                + " \u2022 " + label);
-        if (playingItem == null) {
-            playerLogo.setVisibility(View.VISIBLE);
-            playerLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            playerLogo.setBackground(placeholder(item.title));
-            loadImage(item.logo, playerLogo);
+        if (alternatives.size() <= 1) { playInline(item); return; }
+        String[] labels = new String[alternatives.size()];
+        for (int i = 0; i < alternatives.size(); i++) {
+            Item alt = alternatives.get(i);
+            labels[i] = sourceLabel(alt) + "  \u2022  " + alt.source + "  \u2022  " + streamKind(alt)
+                    + "\n" + alt.title + (alt.group.isEmpty() ? "" : "  \u2022  " + alt.group);
         }
-    }
-
-    private void toggleInlinePlay() {
-        if (exoPlayer != null && playingItem != null) {
-            if (exoPlayer.isPlaying()) {
-                exoPlayer.pause();
-                playerPlay.setText("\u25B6  Tonton");
-            } else {
-                exoPlayer.play();
-                playerPlay.setText("\u275A\u275A  Jeda");
-            }
-        } else if (selectedItem != null) {
-            chooseSourceOrPlay(selectedItem);
-        } else {
-            Toast.makeText(this, "Playlist masih dimuat dari GitHub...", Toast.LENGTH_SHORT).show();
-        }
+        new AlertDialog.Builder(this)
+                .setTitle("Pilihan Sumber Siaran")
+                .setItems(labels, (dialog, which) -> playInline(alternatives.get(which)))
+                .setNegativeButton("Batal", null)
+                .show();
     }
 
     private void playInline(Item item) {
         selectedItem = item;
         playingItem = item;
+        currentAlternatives = alternativesFor(item);
+        triedUrls.clear();
         triedUrls.add(item.url);
+        startInline(item);
         addHistory(item);
-        setPreview(item);
-        releasePlayer();
-        exoPlayer = KepretPlayer.create(this, item);
-        playerVideo.setPlayer(exoPlayer);
-        playerVideo.setVisibility(View.VISIBLE);
-        playerLogo.setVisibility(View.GONE);
-        playerShade.setVisibility(View.GONE);
-        playerPlay.setText("\u275A\u275A  Jeda");
-        playerGroup.setText("Memuat siaran " + sourceLabel(item) + "...");
-        exoPlayer.addListener(new Player.Listener() {
-            @Override public void onPlaybackStateChanged(int state) {
-                if (playingItem != item) return;
-                if (state == Player.STATE_READY) {
-                    playerGroup.setText(item.group + " \u2022 " + sourceLabel(item));
-                } else if (state == Player.STATE_BUFFERING) {
-                    playerGroup.setText("Memuat siaran " + sourceLabel(item) + "...");
-                } else if (state == Player.STATE_ENDED) {
-                    playerPlay.setText("\u25B6  Tonton");
-                }
-            }
-
-            @Override public void onPlayerError(PlaybackException error) {
-                if (playingItem == item) handleInlineError(item);
-            }
-        });
-        exoPlayer.setPlayWhenReady(true);
-        exoPlayer.prepare();
+        itemAdapter.notifyDataSetChanged();
     }
 
-    private void handleInlineError(Item failed) {
-        for (Item alternative : findAlternatives(failed)) {
-            if (!triedUrls.contains(alternative.url)) {
-                Toast.makeText(this, "Sumber " + sourceLabel(failed)
-                        + " gagal, mencoba " + sourceLabel(alternative) + "...",
-                        Toast.LENGTH_LONG).show();
-                playInline(alternative);
+    private void startInline(Item item) {
+        updatePlayerUi(item, true);
+        if (exoPlayer == null) {
+            exoPlayer = KepretPlayer.create(this, item);
+            exoPlayer.addListener(new Player.Listener() {
+                @Override public void onPlayerError(PlaybackException error) {
+                    tryNextSource();
+                }
+                @Override public void onIsPlayingChanged(boolean isPlaying) {
+                    btnPlayPause.setText(isPlaying ? "\u275A\u275A" : "\u25B6");
+                }
+            });
+            playerVideo.setPlayer(exoPlayer);
+        } else {
+            KepretPlayer.prepare(this, exoPlayer, item);
+        }
+        exoPlayer.setVolume(muted ? 0f : 1f);
+        PlayerSettings.applyAspect(this, playerVideo);
+        playerVideo.setVisibility(View.VISIBLE);
+        playerLogo.setVisibility(View.GONE);
+        exoPlayer.play();
+        btnPlayPause.setText("\u275A\u275A");
+    }
+
+    private void tryNextSource() {
+        for (Item alt : currentAlternatives) {
+            if (!triedUrls.contains(alt.url)) {
+                triedUrls.add(alt.url);
+                playingItem = alt;
+                selectedItem = alt;
+                toast("Sumber gagal, mencoba " + sourceLabel(alt) + "...");
+                startInline(alt);
+                itemAdapter.notifyDataSetChanged();
                 return;
             }
         }
-        Toast.makeText(this, "Gagal memutar " + failed.title
-                + ". Coba pilihan sumber lain.", Toast.LENGTH_LONG).show();
-        releasePlayer();
-        playingItem = null;
-        playerVideo.setVisibility(View.GONE);
-        playerShade.setVisibility(View.VISIBLE);
-        playerPlay.setText("\u25B6  Tonton");
-        setPreview(failed);
+        toast("Semua sumber gagal diputar. Coba lagi nanti.");
+        btnPlayPause.setText("\u25B6");
     }
 
-    private void releasePlayer() {
-        if (exoPlayer != null) {
-            exoPlayer.release();
-            exoPlayer = null;
+    private void toggleInlinePlayback() {
+        if (controlsLocked) return;
+        if (exoPlayer == null || playingItem == null) {
+            if (selectedItem != null) chooseSourceOrPlay(selectedItem);
+            else toast("Pilih channel untuk menonton");
+            return;
         }
-        if (playerVideo != null) playerVideo.setPlayer(null);
+        if (exoPlayer.isPlaying()) {
+            exoPlayer.pause();
+            btnPlayPause.setText("\u25B6");
+        } else {
+            exoPlayer.play();
+            btnPlayPause.setText("\u275A\u275A");
+        }
     }
 
-    private void addHistory(Item item) {
-        history.removeIf(h -> h.url.equals(item.url));
-        history.add(0, item);
-        while (history.size() > 30) history.remove(history.size() - 1);
-        saveHistory();
-    }
-
-    private void openFullscreen(Item item) {
+    private void openFullscreen() {
+        Item item = playingItem != null ? playingItem : selectedItem;
+        if (item == null) { toast("Pilih channel dulu"); return; }
         if (exoPlayer != null) exoPlayer.pause();
         Intent intent = new Intent(this, PlayerActivity.class);
-        putItemExtras(intent, "", item);
-        for (Item alternative : findAlternatives(item)) {
-            if (!alternative.url.equals(item.url)) {
-                putItemExtras(intent, "fallback_", alternative);
+        intent.putExtra("title", item.title);
+        intent.putExtra("group", item.group);
+        intent.putExtra("url", item.url);
+        intent.putExtra("logo", item.logo);
+        intent.putExtra("source", item.source);
+        intent.putExtra("referrer", item.referrer);
+        intent.putExtra("userAgent", item.userAgent);
+        intent.putExtra("origin", item.origin);
+        intent.putExtra("licenseKey", item.licenseKey);
+        for (Item alt : alternativesFor(item)) {
+            if (!alt.url.equals(item.url)) {
+                intent.putExtra("fallback_title", alt.title);
+                intent.putExtra("fallback_url", alt.url);
+                intent.putExtra("fallback_referrer", alt.referrer);
+                intent.putExtra("fallback_userAgent", alt.userAgent);
+                intent.putExtra("fallback_origin", alt.origin);
+                intent.putExtra("fallback_licenseKey", alt.licenseKey);
                 break;
             }
         }
         startActivity(intent);
     }
 
-    private void putItemExtras(Intent intent, String prefix, Item item) {
-        intent.putExtra(prefix + "title", item.title);
-        intent.putExtra(prefix + "group", item.group);
-        intent.putExtra(prefix + "logo", item.logo);
-        intent.putExtra(prefix + "url", item.url);
-        intent.putExtra(prefix + "type", item.type);
-        intent.putExtra(prefix + "source", item.source);
-        intent.putExtra(prefix + "referrer", item.referrer);
-        intent.putExtra(prefix + "userAgent", item.userAgent);
-        intent.putExtra(prefix + "origin", item.origin);
-        intent.putExtra(prefix + "licenseKey", item.licenseKey);
+    private void updatePlayerUi(Item item, boolean playing) {
+        playerTitle.setText(item.title);
+        String meta = item.group.isEmpty() ? item.source : item.group + "  \u2022  " + item.source;
+        playerGroup.setText(meta + "  \u2022  " + sourceLabel(item));
+        String badge = item.source == null || item.source.isEmpty()
+                ? (item.isLive() ? "LIVE" : "FILM")
+                : item.source.toUpperCase(Locale.ROOT);
+        playerBadge.setText(badge);
+        btnPlayPause.setText(playing ? "\u275A\u275A" : "\u25B6");
     }
 
-    private void toggleFavorite(Item item, int position) {
-        if (!favorites.remove(item.url)) favorites.add(item.url);
-        prefs.edit().putStringSet("favorites", new HashSet<>(favorites)).apply();
-        rebuildChips();
-        if ("FAVORIT".equals(selectedChip)) renderList(false);
-        else if (position >= 0) itemAdapter.notifyItemChanged(position);
+    private void setPreview(Item item) {
+        selectedItem = item;
+        updatePlayerUi(item, false);
+        playerVideo.setVisibility(View.GONE);
+        playerLogo.setVisibility(View.VISIBLE);
+        playerLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        playerLogo.setImageResource(R.drawable.ic_kepret_logo);
+        loadLogo(item.logo, playerLogo);
+        itemAdapter.notifyDataSetChanged();
     }
 
-    private void loadFavoritesAndHistory() {
-        favorites.addAll(prefs.getStringSet("favorites", new HashSet<>()));
+    @Override protected void onPause() {
+        super.onPause();
+        if (exoPlayer != null && !isInPictureInPictureMode()) exoPlayer.pause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        PlayerSettings.applyAspect(this, playerVideo);
+    }
+
+    @Override protected void onDestroy() {
+        if (exoPlayer != null) { exoPlayer.release(); exoPlayer = null; }
+        network.shutdownNow();
+        logoPool.shutdownNow();
+        super.onDestroy();
+    }
+
+    // ---- Dialog profil & pengaturan ----
+
+    private void showProfile() {
+        String message = "Tanpa login \u2022 langsung nonton\n\n"
+                + allItems.size() + " channel & film dari " + Item.SOURCES.length + " playlist GitHub\n"
+                + favorites.size() + " favorit \u2022 " + history.size() + " riwayat";
+        new AlertDialog.Builder(this)
+                .setTitle("Profil Kepret TV")
+                .setMessage(message)
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
+    private void showSettings() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(20);
+        box.setPadding(pad, pad, pad, pad);
+        scroll.addView(box);
+
+        TextView about = new TextView(this);
+        about.setText("Kepret TV 1.1.2\nUI player ala KOKOTV: video di tengah, label kuning, kontrol kunci/suara/sebelumnya/pause kuning besar/berikutnya/layar penuh/PiP/HQ, kartu aktif berbingkai kuning. HQ membuka Pengaturan Pemutar: Resolusi, Audio, Subtitle, Rasio Aspek. Video langsung di area player, Pilihan Sumber Siaran (V+/R+), RCTI R+ diperbaiki, logo tidak terpotong, RecyclerView ringan, semua playlist dari logs otomatis dari GitHub, tanpa login.");
+        about.setTextSize(15);
+        box.addView(about);
+
+        Switch autoplay = new Switch(this);
+        autoplay.setText("Putar otomatis channel pertama");
+        autoplay.setChecked(prefs.getBoolean("autoplay_first", false));
+        autoplay.setOnCheckedChangeListener((button, checked) ->
+                prefs.edit().putBoolean("autoplay_first", checked).apply());
+        box.addView(autoplay);
+
+        Button playerSettings = new Button(this);
+        playerSettings.setText("Pengaturan Pemutar (Resolusi, Audio, Subtitle, Rasio Aspek)");
+        playerSettings.setOnClickListener(v -> PlayerSettings.show(this, exoPlayer, playerVideo));
+        box.addView(playerSettings);
+
+        Button clearHistory = new Button(this);
+        clearHistory.setText("Hapus riwayat");
+        clearHistory.setOnClickListener(v -> {
+            history.clear();
+            saveHistory();
+            rebuildCategories();
+            render();
+            toast("Riwayat dihapus");
+        });
+        box.addView(clearHistory);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Pengaturan")
+                .setView(scroll)
+                .setPositiveButton("Tutup", null)
+                .show();
+    }
+
+    private void showItemMenu(Item item) {
+        boolean favorite = favorites.contains(item.url);
+        String[] options = {
+                "Tonton di area player",
+                "Pilihan Sumber Siaran",
+                "Layar penuh",
+                favorite ? "Hapus dari favorit" : "Tambah ke favorit"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle(item.title)
+                .setItems(options, (dialog, which) -> {
+                    if (which == 0) playInline(item);
+                    else if (which == 1) showSourceChooser(item);
+                    else if (which == 2) { selectedItem = item; playingItem = item; openFullscreen(); }
+                    else {
+                        if (favorite) favorites.remove(item.url); else favorites.add(item.url);
+                        saveFavorites();
+                        render();
+                        toast(favorite ? "Dihapus dari favorit" : "Ditambah ke favorit");
+                    }
+                })
+                .show();
+    }
+
+    // ---- Favorit & riwayat ----
+
+    private void loadFavorites() {
+        favorites.clear();
+        String saved = prefs.getString("favorites", "");
+        if (saved != null && !saved.isEmpty()) favorites.addAll(Arrays.asList(saved.split("\\n")));
+    }
+
+    private void saveFavorites() {
+        prefs.edit().putString("favorites", String.join("\n", favorites)).apply();
+    }
+
+    private void loadHistory() {
+        history.clear();
         String saved = prefs.getString("history", "");
-        if (saved != null && !saved.isEmpty()) {
-            for (String line : saved.split("\n")) {
-                Item item = Item.decode(line);
-                if (item != null) history.add(item);
-            }
-        }
+        if (saved != null && !saved.isEmpty()) history.addAll(Arrays.asList(saved.split("\\n")));
     }
 
     private void saveHistory() {
-        StringBuilder sb = new StringBuilder();
-        for (Item item : history) sb.append(item.encode()).append('\n');
-        prefs.edit().putString("history", sb.toString()).apply();
+        prefs.edit().putString("history", String.join("\n", history)).apply();
     }
 
-    // ---------- Pengaturan ----------
-
-    private void toggleSettings() {
-        if (settingsScroll.getVisibility() == View.VISIBLE) {
-            settingsScroll.setVisibility(View.GONE);
-        } else {
-            buildSettings();
-            settingsScroll.setVisibility(View.VISIBLE);
-        }
+    private void addHistory(Item item) {
+        history.remove(item.url);
+        history.add(0, item.url);
+        while (history.size() > 60) history.remove(history.size() - 1);
+        saveHistory();
     }
 
-    private void buildSettings() {
-        settingsContent.removeAllViews();
-        TextView title = new TextView(this);
-        title.setText("Pengaturan");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(22);
-        title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
-        settingsContent.addView(title);
+    // ---- Logo: cache terbatas, downsampling, tidak terpotong ----
 
-        long last = prefs.getLong("last_loaded", 0);
-        String lastText = last == 0 ? "belum pernah"
-                : new SimpleDateFormat("dd MMM yyyy HH:mm", new Locale("id", "ID"))
-                        .format(new Date(last));
-        TextView info = new TextView(this);
-        info.setText("Semua playlist dari logs dimuat otomatis dari GitHub, tanpa login "
-                + "dan tanpa input manual. Video diputar langsung di area player; "
-                + "klik channel untuk Pilihan Sumber Siaran.\n"
-                + "TV LOKAL: " + lokalItems.size()
-                + " \u2022 TV SPORT: " + sportItems.size()
-                + " \u2022 TV MOVIE: " + movieItems.size()
-                + "\nLIVE EVENT: " + eventItems.size()
-                + " \u2022 TV SPORT PREMIUM: " + premiumItems.size()
-                + "\nTerakhir dimuat: " + lastText);
-        info.setTextColor(MUTED);
-        info.setTextSize(14);
-        info.setPadding(0, dp(10), 0, dp(16));
-        settingsContent.addView(info);
-
-        settingsContent.addView(settingButton("\u27F3  Muat ulang semua playlist dari GitHub", v -> {
-            settingsScroll.setVisibility(View.GONE);
-            loadPlaylists(true);
-        }));
-        settingsContent.addView(settingSwitch("Putar otomatis saat konten dipilih", "autoplay", true, null));
-        settingsContent.addView(settingSwitch("Sembunyikan konten dewasa", "hide_adult", true,
-                () -> renderList(false)));
-        settingsContent.addView(settingButton("Hapus riwayat tontonan", v -> {
-            history.clear();
-            saveHistory();
-            rebuildChips();
-            Toast.makeText(this, "Riwayat dihapus", Toast.LENGTH_SHORT).show();
-        }));
-        settingsContent.addView(settingButton("Hapus semua favorit", v -> {
-            favorites.clear();
-            prefs.edit().putStringSet("favorites", new HashSet<>()).apply();
-            Toast.makeText(this, "Favorit dihapus", Toast.LENGTH_SHORT).show();
-        }));
-
-        TextView about = new TextView(this);
-        about.setText("Kepret TV 1.1.1 \u2022 RecyclerView \u2022 ExoPlayer \u2022 tanpa login");
-        about.setTextColor(MUTED);
-        about.setTextSize(13);
-        about.setPadding(0, dp(18), 0, dp(24));
-        settingsContent.addView(about);
-    }
-
-    private TextView settingButton(String text, View.OnClickListener listener) {
-        TextView button = new TextView(this);
-        button.setText(text);
-        button.setTextColor(Color.WHITE);
-        button.setTextSize(15);
-        button.setPadding(dp(16), dp(14), dp(16), dp(14));
-        button.setBackground(rounded(SURFACE, 12, BORDER, 1));
-        button.setClickable(true);
-        button.setFocusable(true);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(10);
-        button.setLayoutParams(lp);
-        button.setOnClickListener(listener);
-        return button;
-    }
-
-    private Switch settingSwitch(String text, String key, boolean def, Runnable onChange) {
-        Switch sw = new Switch(this);
-        sw.setText(text);
-        sw.setTextColor(Color.WHITE);
-        sw.setTextSize(15);
-        sw.setChecked(prefs.getBoolean(key, def));
-        sw.setPadding(dp(4), dp(12), dp(4), dp(12));
-        sw.setOnCheckedChangeListener((v, checked) -> {
-            prefs.edit().putBoolean(key, checked).apply();
-            if (onChange != null) onChange.run();
-        });
-        return sw;
-    }
-
-    // ---------- Gambar: cache terbatas + downsampling ----------
-
-    private void loadImage(String url, ImageView imageView) {
-        imageView.setTag(url);
-        imageView.setImageDrawable(null);
-        if (url == null || url.isEmpty()) return;
-        Bitmap cached = logoCache.get(url);
-        if (cached != null) {
-            imageView.setImageBitmap(cached);
+    private void loadLogo(String address, ImageView target) {
+        target.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        if (address == null || address.isEmpty()) {
+            target.setTag(null);
+            target.setImageResource(R.drawable.ic_kepret_logo);
             return;
         }
-        IMAGE_EXECUTOR.execute(() -> {
-            if (!url.equals(imageView.getTag())) return;
-            try {
-                HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-                conn.setConnectTimeout(8000);
-                conn.setReadTimeout(12000);
-                conn.setRequestProperty("User-Agent", "KepretTV/1.1.1");
-                byte[] bytes;
-                try (InputStream in = conn.getInputStream()) {
-                    ByteArrayOutputStream out = new ByteArrayOutputStream();
-                    byte[] buffer = new byte[8192];
-                    int n;
-                    while ((n = in.read(buffer)) > 0) {
-                        out.write(buffer, 0, n);
-                        if (out.size() > 3 * 1024 * 1024) return;
-                    }
-                    bytes = out.toByteArray();
-                } finally {
-                    conn.disconnect();
+        target.setTag(address);
+        Bitmap cached = logoCache.get(address);
+        if (cached != null) { target.setImageBitmap(cached); return; }
+        target.setImageResource(R.drawable.ic_kepret_logo);
+        logoPool.execute(() -> {
+            Bitmap bitmap = downloadBitmap(address);
+            if (bitmap == null) return;
+            logoCache.put(address, bitmap);
+            mainHandler.post(() -> {
+                if (address.equals(target.getTag())) {
+                    target.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    target.setImageBitmap(bitmap);
                 }
-                Bitmap bitmap = decodeSampled(bytes, 384);
-                if (bitmap == null) return;
-                logoCache.put(url, bitmap);
-                mainHandler.post(() -> {
-                    if (url.equals(imageView.getTag())) imageView.setImageBitmap(bitmap);
-                });
-            } catch (Exception ignored) {}
+            });
         });
     }
 
-    private Bitmap decodeSampled(byte[] bytes, int maxDimension) {
-        BitmapFactory.Options bounds = new BitmapFactory.Options();
-        bounds.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
-        int sample = 1;
-        while (bounds.outWidth / sample > maxDimension * 2
-                || bounds.outHeight / sample > maxDimension * 2) {
-            sample *= 2;
+    private Bitmap downloadBitmap(String address) {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(address).openConnection();
+            connection.setConnectTimeout(10000);
+            connection.setReadTimeout(15000);
+            connection.setRequestProperty("User-Agent", "KepretTV/1.1.2");
+            try (InputStream in = connection.getInputStream()) {
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                byte[] data = readAll(in);
+                BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, 320, 200);
+                return BitmapFactory.decodeByteArray(data, 0, data.length, options);
+            }
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (connection != null) connection.disconnect();
         }
-        BitmapFactory.Options options = new BitmapFactory.Options();
-        options.inSampleSize = sample;
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
     }
 
-    private GradientDrawable placeholder(String title) {
-        int[][] pairs = {
-                {Color.parseColor("#1D4ED8"), Color.parseColor("#0B1226")},
-                {Color.parseColor("#7C2D12"), Color.parseColor("#1F0A05")},
-                {Color.parseColor("#065F46"), Color.parseColor("#04150F")},
-                {Color.parseColor("#6D28D9"), Color.parseColor("#150826")},
-                {Color.parseColor("#9D174D"), Color.parseColor("#1D0510")}};
-        int[] pair = pairs[Math.abs(title.hashCode()) % pairs.length];
-        GradientDrawable drawable = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR, pair);
-        drawable.setCornerRadius(dp(10));
+    private byte[] readAll(InputStream in) throws Exception {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int read;
+        while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+        return out.toByteArray();
+    }
+
+    private int sampleSize(int width, int height, int maxWidth, int maxHeight) {
+        int sample = 1;
+        while (width / (sample * 2) >= maxWidth && height / (sample * 2) >= maxHeight) sample *= 2;
+        return sample;
+    }
+
+    // ---- Adapter RecyclerView ----
+
+    private class ChipAdapter extends RecyclerView.Adapter<ChipAdapter.Holder> {
+        class Holder extends RecyclerView.ViewHolder {
+            final TextView label;
+            Holder(View view) { super(view); label = view.findViewById(R.id.chipLabel); }
+        }
+        @Override public Holder onCreateViewHolder(ViewGroup parent, int viewType) {
+            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_chip, parent, false);
+            return new Holder(view);
+        }
+        @Override public void onBindViewHolder(Holder holder, int position) {
+            String category = categories.get(position);
+            boolean active = category.equals(selectedCategory);
+            holder.label.setText(category);
+            holder.label.setTextColor(active ? Color.rgb(17, 17, 17) : Color.WHITE);
+            holder.label.setBackground(chipBackground(active));
+            holder.itemView.setOnClickListener(v -> {
+                selectedCategory = category;
+                notifyDataSetChanged();
+                render();
+                gridList.scrollToPosition(0);
+            });
+        }
+        @Override public int getItemCount() { return categories.size(); }
+    }
+
+    private GradientDrawable chipBackground(boolean active) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setShape(GradientDrawable.RECTANGLE);
+        drawable.setCornerRadius(dp(20));
+        drawable.setColor(active ? YELLOW : Color.rgb(23, 32, 66));
+        if (!active) drawable.setStroke(dp(1), Color.rgb(52, 66, 110));
         return drawable;
     }
 
-    private GradientDrawable rounded(int color, int radiusDp, int strokeColor, int strokeDp) {
+    private class ItemAdapter extends RecyclerView.Adapter<ItemAdapter.Holder> {
+        class Holder extends RecyclerView.ViewHolder {
+            final ImageView logo;
+            final TextView title;
+            final TextView group;
+            Holder(View view) {
+                super(view);
+                logo = view.findViewById(R.id.itemLogo);
+                title = view.findViewById(R.id.itemTitle);
+                group = view.findViewById(R.id.itemGroup);
+            }
+        }
+        @Override public Holder onCreateViewHolder(ViewGroup parent, int viewType) {
+            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_channel, parent, false);
+            return new Holder(view);
+        }
+        @Override public void onBindViewHolder(Holder holder, int position) {
+            Item item = displayed.get(position);
+            holder.title.setText(item.title);
+            String meta = item.group.isEmpty() ? item.source : item.group;
+            holder.group.setText(meta);
+            holder.group.setTextColor(TEXT_DIM);
+            boolean active = (playingItem != null && item.url.equals(playingItem.url))
+                    || (playingItem == null && selectedItem != null && item.url.equals(selectedItem.url));
+            holder.itemView.setBackground(cardBackground(holder.itemView.isFocused() || active));
+            holder.itemView.setOnFocusChangeListener((v, hasFocus) ->
+                    v.setBackground(cardBackground(hasFocus || active)));
+            loadLogo(item.logo, holder.logo);
+            holder.itemView.setOnClickListener(v -> chooseSourceOrPlay(item));
+            holder.itemView.setOnLongClickListener(v -> { showItemMenu(item); return true; });
+        }
+        @Override public int getItemCount() { return displayed.size(); }
+    }
+
+    private GradientDrawable cardBackground(boolean highlighted) {
         GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(color);
-        drawable.setCornerRadius(dp(radiusDp));
-        if (strokeDp > 0) drawable.setStroke(dp(strokeDp), strokeColor);
+        drawable.setShape(GradientDrawable.RECTANGLE);
+        drawable.setCornerRadius(dp(14));
+        drawable.setColor(DARK_CARD);
+        drawable.setStroke(highlighted ? dp(3) : dp(1), highlighted ? YELLOW : Color.rgb(35, 47, 88));
         return drawable;
     }
 
@@ -947,119 +862,7 @@ public class MainActivity extends Activity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    // ---------- Adapter chip kategori ----------
-
-    private class ChipAdapter extends RecyclerView.Adapter<ChipAdapter.Holder> {
-        class Holder extends RecyclerView.ViewHolder {
-            final TextView text;
-            Holder(View view) {
-                super(view);
-                text = (TextView) view;
-            }
-        }
-
-        @Override public Holder onCreateViewHolder(ViewGroup parent, int viewType) {
-            View view = LayoutInflater.from(parent.getContext())
-                    .inflate(R.layout.item_chip, parent, false);
-            return new Holder(view);
-        }
-
-        @Override public void onBindViewHolder(Holder holder, int position) {
-            String label = chips.get(position);
-            boolean active = label.equals(selectedChip);
-            holder.text.setText(label);
-            holder.text.setTextColor(active ? Color.BLACK : Color.WHITE);
-            holder.text.setBackground(active
-                    ? rounded(YELLOW, 20, Color.TRANSPARENT, 0)
-                    : rounded(SURFACE, 20, BORDER, 1));
-            holder.itemView.setOnClickListener(v -> selectChip(label));
-            holder.itemView.setOnFocusChangeListener((v, hasFocus) -> {
-                if (hasFocus) v.setBackground(rounded(active ? YELLOW : SURFACE, 20, GOLD, 2));
-                else v.setBackground(active ? rounded(YELLOW, 20, Color.TRANSPARENT, 0)
-                        : rounded(SURFACE, 20, BORDER, 1));
-            });
-        }
-
-        @Override public int getItemCount() {
-            return chips.size();
-        }
-    }
-
-    // ---------- Adapter grid channel/film ----------
-
-    private class ItemAdapter extends RecyclerView.Adapter<ItemAdapter.Holder> {
-        class Holder extends RecyclerView.ViewHolder {
-            final ImageView logo;
-            final TextView badge;
-            final TextView heart;
-            final TextView title;
-            final TextView group;
-            Holder(View view) {
-                super(view);
-                logo = view.findViewById(R.id.imgLogo);
-                badge = view.findViewById(R.id.tvBadge);
-                heart = view.findViewById(R.id.tvHeart);
-                title = view.findViewById(R.id.tvTitle);
-                group = view.findViewById(R.id.tvGroup);
-            }
-        }
-
-        @Override public Holder onCreateViewHolder(ViewGroup parent, int viewType) {
-            View view = LayoutInflater.from(parent.getContext())
-                    .inflate(R.layout.item_channel, parent, false);
-            return new Holder(view);
-        }
-
-        @Override public void onBindViewHolder(Holder holder, int position) {
-            Item item = displayed.get(position);
-            holder.title.setText(item.title);
-            holder.group.setText(item.group);
-            boolean live = Item.LIVE.equals(item.type);
-            holder.badge.setText(live ? "LIVE" : Item.SERIES.equals(item.type) ? "SERIES" : "FILM");
-            holder.badge.setBackground(rounded(
-                    live ? RED : Color.parseColor("#1D4ED8"), 6, Color.TRANSPARENT, 0));
-            boolean favorite = favorites.contains(item.url);
-            holder.heart.setText(favorite ? "\u2764" : "\u2661");
-            holder.heart.setTextColor(favorite ? RED : MUTED);
-            holder.heart.setOnClickListener(v ->
-                    toggleFavorite(item, holder.getBindingAdapterPosition()));
-            int pad = dp(10);
-            holder.logo.setPadding(pad, pad, pad, pad);
-            holder.logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            holder.logo.setBackground(placeholder(item.title));
-            loadImage(item.logo, holder.logo);
-            holder.itemView.setContentDescription(item.title);
-            holder.itemView.setBackground(cardBackground(holder.itemView.hasFocus()));
-            holder.itemView.setScaleX(1f);
-            holder.itemView.setScaleY(1f);
-            holder.itemView.setOnClickListener(v -> {
-                setPreview(item);
-                chooseSourceOrPlay(item);
-            });
-            holder.itemView.setOnLongClickListener(v -> {
-                toggleFavorite(item, holder.getBindingAdapterPosition());
-                return true;
-            });
-            holder.itemView.setOnFocusChangeListener((v, hasFocus) -> {
-                v.setBackground(cardBackground(hasFocus));
-                v.setScaleX(hasFocus ? 1.03f : 1f);
-                v.setScaleY(hasFocus ? 1.03f : 1f);
-                if (hasFocus && playingItem == null) setPreview(item);
-            });
-        }
-
-        private GradientDrawable cardBackground(boolean focused) {
-            return rounded(CARD, 14, focused ? GOLD : BORDER, focused ? 2 : 1);
-        }
-
-        @Override public void onViewRecycled(Holder holder) {
-            holder.logo.setTag(null);
-            holder.logo.setImageDrawable(null);
-            super.onViewRecycled(holder);
-        }
-
-        @Override public int getItemCount() {
-            return displayed.size();
-        }
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 }

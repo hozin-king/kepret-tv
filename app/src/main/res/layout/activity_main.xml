@@ -70,12 +70,13 @@
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/chipList"
         android:layout_width="match_parent"
-        android:layout_height="42dp"
+        android:layout_height="46dp"
         android:clipToPadding="false"
         android:paddingStart="8dp"
         android:paddingTop="4dp"
         android:paddingEnd="8dp"
-        android:paddingBottom="4dp" />
+        android:paddingBottom="4dp"
+        android:scrollbars="none" />
 
     <LinearLayout
         android:id="@+id/searchBar"

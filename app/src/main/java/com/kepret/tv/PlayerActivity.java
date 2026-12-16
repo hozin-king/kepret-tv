@@ -362,7 +362,7 @@ public class PlayerActivity extends Activity {
         armLoadWatchdog(item);
     }
 
-    /** Bila 12 detik belum READY, jangan spinner selamanya: fallback / error jelas. */ belum READY, jangan spinner selamanya: fallback / error jelas. */
+    /** Bila 12 detik belum READY, jangan spinner selamanya: fallback / error jelas. */ 
     private void armLoadWatchdog(Item item) {
         if (loadWatchdog != null) handler.removeCallbacks(loadWatchdog);
         final String url = item.url;

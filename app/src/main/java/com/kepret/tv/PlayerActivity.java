@@ -29,7 +29,9 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.PlayerView;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -61,7 +63,8 @@ public class PlayerActivity extends Activity {
     private boolean isLive = true;
     private boolean errorShown;
     private Item currentItem;
-    private Item fallbackItem;
+    private final List<Item> fallbackItems = new ArrayList<>();
+    private int playbackGeneration;
     private final Set<String> triedUrls = new HashSet<>();
 
     private final Runnable hideControls = () -> setControlsVisible(false);
@@ -77,9 +80,14 @@ public class PlayerActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs = getSharedPreferences("kepret", MODE_PRIVATE);
         currentItem = itemFromExtras("");
-        fallbackItem = itemFromExtras("fallback_");
-        if (fallbackItem.url == null || fallbackItem.url.isEmpty()) fallbackItem = null;
-        isLive = !"MOVIE".equals(currentItem.type);
+        String fallbacks = extra("fallbacks", "");
+        if (!fallbacks.isEmpty()) {
+            for (String line : fallbacks.split("\n")) {
+                Item alt = Item.decode(line);
+                if (alt != null && alt.url != null && !alt.url.isEmpty()) fallbackItems.add(alt);
+            }
+        }
+        isLive = !Item.MOVIE.equals(currentItem.type);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -117,7 +125,7 @@ public class PlayerActivity extends Activity {
     }
 
     private Item itemFromExtras(String prefix) {
-        Item item = new Item(extra(prefix + "title", prefix.isEmpty() ? "Kepret TV" : ""), extra(prefix + "group", ""), extra(prefix + "logo", ""), extra(prefix + "url", ""), extra(prefix + "type", "LIVE"), extra(prefix + "source", "")); item.referrer = extra(prefix + "referrer", ""); item.userAgent = extra(prefix + "userAgent", ""); item.origin = extra(prefix + "origin", ""); item.licenseKey = extra(prefix + "licenseKey", "");
+        Item item = new Item(extra(prefix + "title", prefix.isEmpty() ? "Kepret TV" : ""), extra(prefix + "group", ""), extra(prefix + "logo", ""), extra(prefix + "url", ""), extra(prefix + "type", "LIVE"), extra(prefix + "source", "")); item.referrer = extra(prefix + "referrer", ""); item.userAgent = extra(prefix + "userAgent", ""); item.origin = extra(prefix + "origin", ""); item.licenseKey = extra(prefix + "licenseKey", ""); item.licenseType = extra(prefix + "licenseType", ""); item.manifestType = extra(prefix + "manifestType", ""); item.extraHeaders = extra(prefix + "extraHeaders", "");
         
         
         
@@ -323,55 +331,60 @@ public class PlayerActivity extends Activity {
 
     private void startPlayback(Item item) {
         currentItem = item;
-        triedUrls.add(item.url);
+        triedUrls.add(item.url + "|" + item.licenseKey);
         errorShown = false;
         spinner.setVisibility(View.VISIBLE);
-        if (player == null) {
-            player = KepretPlayer.create(this, item);
-            player.addListener(new Player.Listener() {
-                @Override public void onPlaybackStateChanged(int state) {
-                    spinner.setVisibility(state == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE);
-                    if (state == Player.STATE_READY && !isLive) restorePosition();
-                }
-                @Override public void onIsPlayingChanged(boolean isPlaying) {
+        final int generation = ++playbackGeneration;
+        if (player != null) player.release();
+        player = KepretPlayer.create(this, item);
+        player.addListener(new Player.Listener() {
+            @Override public void onPlaybackStateChanged(int state) {
+                if (generation != playbackGeneration) return;
+                spinner.setVisibility(state == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE);
+                if (state == Player.STATE_READY && !isLive) restorePosition();
+            }
+            @Override public void onIsPlayingChanged(boolean isPlaying) {
+                if (generation == playbackGeneration) {
                     playButton.setText(isPlaying ? "\u275A\u275A" : "\u25B6");
                 }
-                @Override public void onPlayerError(PlaybackException error) {
-                    spinner.setVisibility(View.GONE);
-                    tryFallbackOrShowError();
-                }
-            });
-            playerView.setPlayer(player);
-        } else {
-            player.release(); player = KepretPlayer.create(this, item); player.addListener(new Player.Listener() { @Override public void onPlaybackStateChanged(int state) { spinner.setVisibility(state == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE); if (state == Player.STATE_READY && !isLive) restorePosition(); } @Override public void onIsPlayingChanged(boolean isPlaying) { playButton.setText(isPlaying ? "\u275A\u275A" : "\u25B6"); } @Override public void onPlayerError(PlaybackException error) { lastError = error.getErrorCodeName(); spinner.setVisibility(View.GONE); tryFallbackOrShowError(); } }); playerView.setPlayer(player);
-        }
+            }
+            @Override public void onPlayerError(PlaybackException error) {
+                if (generation != playbackGeneration) return;
+                lastError = error.getErrorCodeName();
+                spinner.setVisibility(View.GONE);
+                tryFallbackOrShowError();
+            }
+        });
+        playerView.setPlayer(player);
         player.setVolume(muted ? 0f : 1f);
         PlayerSettings.applyAspect(this, playerView);
         player.play();
         armLoadWatchdog(item);
     }
 
-    /** Bila 25 detik belum READY, jangan spinner selamanya: fallback / error jelas. */
+    /** Bila 12 detik belum READY, jangan spinner selamanya: fallback / error jelas. */ belum READY, jangan spinner selamanya: fallback / error jelas. */
     private void armLoadWatchdog(Item item) {
         if (loadWatchdog != null) handler.removeCallbacks(loadWatchdog);
         final String url = item.url;
         loadWatchdog = () -> {
             if (player != null && currentItem != null && url.equals(currentItem.url)
                     && player.getPlaybackState() != Player.STATE_READY) {
-                lastError = "Waktu muat habis (25 detik)";
+                lastError = "Waktu muat habis (12 detik)";
                 spinner.setVisibility(View.GONE);
                 tryFallbackOrShowError();
             }
         };
-        handler.postDelayed(loadWatchdog, 25000);
+        handler.postDelayed(loadWatchdog, 12000);
     }
 
     private void tryFallbackOrShowError() {
         if (loadWatchdog != null) handler.removeCallbacks(loadWatchdog);
-        if (fallbackItem != null && !triedUrls.contains(fallbackItem.url)) {
-            Toast.makeText(this, "Sumber gagal, mencoba sumber cadangan...", Toast.LENGTH_SHORT).show();
-            startPlayback(fallbackItem);
-            return;
+        for (Item alt : fallbackItems) {
+            if (!triedUrls.contains(alt.url + "|" + alt.licenseKey)) {
+                Toast.makeText(this, "Sumber gagal, mencoba sumber cadangan...", Toast.LENGTH_SHORT).show();
+                startPlayback(alt);
+                return;
+            }
         }
         if (errorShown || isFinishing()) return;
         errorShown = true;

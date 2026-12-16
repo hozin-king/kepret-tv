@@ -29,6 +29,10 @@ public class Item {
     public String origin = "";
     /** URL lisensi Widevine dari #KODIPROP bila ada. */
     public String licenseKey = "";
+    public String licenseType = "";
+    public String manifestType = "";
+    /** Header tambahan "Nama: nilai" dipisah newline. */
+    public String extraHeaders = "";
 
     public Item(String title, String group, String logo, String url, String type) {
         this(title, group, logo, url, type, "");
@@ -47,7 +51,8 @@ public class Item {
         return clean(title) + "\t" + clean(group) + "\t" + clean(logo) + "\t"
                 + clean(url) + "\t" + clean(type) + "\t" + clean(source) + "\t"
                 + clean(referrer) + "\t" + clean(userAgent) + "\t" + clean(origin)
-                + "\t" + clean(licenseKey);
+                + "\t" + clean(licenseKey) + "\t" + clean(licenseType)
+                + "\t" + clean(manifestType) + "\t" + (extraHeaders == null ? "" : extraHeaders.replace("\t"," ").replace("\r"," ").replace("\n","\\n"));
     }
 
     public static Item decode(String line) {
@@ -58,6 +63,9 @@ public class Item {
         if (p.length > 7) item.userAgent = p[7];
         if (p.length > 8) item.origin = p[8];
         if (p.length > 9) item.licenseKey = p[9];
+        if (p.length > 10) item.licenseType = p[10];
+        if (p.length > 11) item.manifestType = p[11];
+        if (p.length > 12) item.extraHeaders = p[12].replace("\\n", "\n");
         return item;
     }
 
@@ -105,17 +113,23 @@ class Data {
         if (text == null) return out;
         String title = null, group = "Umum", logo = "";
         String referrer = "", userAgent = "", origin = "", licenseKey = "";
+        String licenseType = "", manifestType = "", extraHeaders = "";
         for (String raw : text.split("\n")) {
             String line = raw.trim();
             if (line.isEmpty()) continue;
+            // Beberapa playlist menempel dua direktif dalam satu baris.
+            line = line.replace(" #KODIPROP:", "\n#KODIPROP:")
+                    .replace(" #EXTVLCOPT:", "\n#EXTVLCOPT:");
+            for (String part : line.split("\n")) {
+            line = part.trim();
             if (line.startsWith("#EXTINF")) {
                 group = attr(line, "group-title");
                 if (group.isEmpty()) group = "Umum";
                 logo = attr(line, "tvg-logo");
-                referrer = "";
-                userAgent = "";
-                origin = "";
-                licenseKey = "";
+                // Jangan reset props di sini: sebagian playlist menaruh
+                // #KODIPROP/#EXTVLCOPT sebelum #EXTINF untuk channel ini.
+                // Props sesudah EXTINF tetap boleh menimpa/menambahnya,
+                // lalu semuanya dibersihkan setelah URL channel terbaca.
                 int quote = line.lastIndexOf('"');
                 int comma = line.indexOf(',', Math.max(quote, 0));
                 if (comma < 0) comma = line.lastIndexOf(',');
@@ -126,16 +140,43 @@ class Data {
                 if (eq > 0) {
                     String key = opt.substring(0, eq).trim().toLowerCase(Locale.ROOT);
                     String value = opt.substring(eq + 1).trim();
+                    value = unquote(value);
                     if (key.equals("http-referrer") || key.equals("http-referer")) referrer = value;
                     else if (key.equals("http-user-agent")) userAgent = value;
                     else if (key.equals("http-origin")) origin = value;
+                    else if (key.equals("http-header")) {
+                        int colon = value.indexOf(':');
+                        if (colon > 0) {
+                            String hn = value.substring(0, colon).trim();
+                            String hv = value.substring(colon + 1).trim();
+                            if (hn.equalsIgnoreCase("referer") || hn.equalsIgnoreCase("referrer")) referrer = hv;
+                            else if (hn.equalsIgnoreCase("origin")) origin = hv;
+                            else if (hn.equalsIgnoreCase("user-agent")) userAgent = hv;
+                            else extraHeaders = addHeader(extraHeaders, hn, hv);
+                        }
+                    }
                 }
             } else if (line.startsWith("#KODIPROP:")) {
                 String prop = line.substring("#KODIPROP:".length());
                 int eq = prop.indexOf('=');
-                if (eq > 0 && prop.substring(0, eq).trim().toLowerCase(Locale.ROOT)
-                        .endsWith("license_key")) {
-                    licenseKey = prop.substring(eq + 1).trim();
+                if (eq > 0) {
+                    String key = prop.substring(0, eq).trim().toLowerCase(Locale.ROOT);
+                    String value = unquote(prop.substring(eq + 1).trim());
+                    if (key.endsWith("license_key")) licenseKey = value;
+                    else if (key.endsWith("license_type")) licenseType = value;
+                    else if (key.endsWith("manifest_type") || key.equals("mimetype")) manifestType = value;
+                    else if (key.endsWith("stream_headers")) {
+                        for (String pair : value.split("&")) {
+                            int e2 = pair.indexOf('=');
+                            if (e2 <= 0) continue;
+                            String hn = pair.substring(0, e2).trim();
+                            String hv = decode(pair.substring(e2 + 1).trim());
+                            if (hn.equalsIgnoreCase("referer") || hn.equalsIgnoreCase("referrer")) referrer = hv;
+                            else if (hn.equalsIgnoreCase("origin")) origin = hv;
+                            else if (hn.equalsIgnoreCase("user-agent")) userAgent = hv;
+                            else if (!hn.isEmpty() && !hv.isEmpty()) extraHeaders = addHeader(extraHeaders, hn, hv);
+                        }
+                    }
                 }
             } else if (!line.startsWith("#") && title != null) {
                 String url = line;
@@ -152,6 +193,7 @@ class Data {
                         if (key.equals("referer") || key.equals("referrer")) referrer = value;
                         else if (key.equals("user-agent")) userAgent = value;
                         else if (key.equals("origin")) origin = value;
+                        else extraHeaders = addHeader(extraHeaders, pair.substring(0, eq).trim(), value);
                     }
                 }
                 String type = detectType(title, group);
@@ -161,13 +203,39 @@ class Data {
                 item.userAgent = userAgent;
                 item.origin = origin;
                 item.licenseKey = licenseKey;
+                item.licenseType = licenseType;
+                item.manifestType = manifestType;
+                item.extraHeaders = extraHeaders;
                 out.add(item);
                 title = null;
+                group = "Umum";
                 logo = "";
+                referrer = "";
+                userAgent = "";
+                origin = "";
+                licenseKey = "";
+                licenseType = "";
+                manifestType = "";
+                extraHeaders = "";
                 if (out.size() >= 8000) break;
+            }
             }
         }
         return out;
+    }
+
+    private static String unquote(String value) {
+        String v = value == null ? "" : value.trim();
+        if (v.length() >= 2 && v.startsWith("\"") && v.endsWith("\"")) return v.substring(1, v.length() - 1).trim();
+        return v;
+    }
+
+    private static String addHeader(String existing, String name, String value) {
+        if (name == null || name.trim().isEmpty() || value == null || value.trim().isEmpty()) return existing;
+        String line = name.trim() + ": " + value.trim();
+        if (existing == null || existing.isEmpty()) return line;
+        for (String old : existing.split("\n")) if (old.equals(line)) return existing;
+        return existing + "\n" + line;
     }
 
     private static String decode(String value) {

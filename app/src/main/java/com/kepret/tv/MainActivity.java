@@ -80,6 +80,7 @@ public class MainActivity extends Activity {
     private final List<String> history = new ArrayList<>();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private Runnable inlineWatchdog;
+    private int inlineGeneration;
     private final ExecutorService network = Executors.newFixedThreadPool(3);
     private final ExecutorService logoPool = Executors.newFixedThreadPool(4);
     private final LruCache<String, Bitmap> logoCache = new LruCache<String, Bitmap>(24 * 1024 * 1024) {
@@ -300,7 +301,7 @@ public class MainActivity extends Activity {
         List<Item> cached = new ArrayList<>();
         for (String[] source : SOURCES) {
             String text = prefs.getString("playlist_" + source[0], null);
-            if (text != null) cached.addAll(Data.parseM3u(text, "TV MOVIE".equals(source[0]) ? "MOVIE" : "LIVE", source[0]));
+            if (text != null) cached.addAll(Data.parseM3u(text, "TV MOVIE".equals(source[0]) ? Item.MOVIE : Item.LIVE, source[0]));
         }
         if (!cached.isEmpty()) {
             allItems.clear();
@@ -320,7 +321,7 @@ public class MainActivity extends Activity {
                     String text = download(source[1]);
                     if (text != null && text.contains("#EXTINF")) {
                         prefs.edit().putString("playlist_" + source[0], text).apply();
-                        fresh.addAll(Data.parseM3u(text, "TV MOVIE".equals(source[0]) ? "MOVIE" : "LIVE", source[0]));
+                        fresh.addAll(Data.parseM3u(text, "TV MOVIE".equals(source[0]) ? Item.MOVIE : Item.LIVE, source[0]));
                         ok++;
                     }
                 } catch (Exception ignored) {}
@@ -408,33 +409,54 @@ public class MainActivity extends Activity {
 
     private List<Item> alternativesFor(Item item) {
         String base = baseName(item.title);
-        Map<String, Item> byUrl = new LinkedHashMap<>();
-        byUrl.put(item.url, item);
+        Map<String, Item> byKey = new LinkedHashMap<>();
+        byKey.put(sourceKey(item), item);
         for (Item other : allItems) {
-            if (!"MOVIE".equals(other.type) && base.equals(baseName(other.title))) byUrl.put(other.url, other);
+            if (!Item.MOVIE.equals(other.type) && !Item.SERIES.equals(other.type)
+                    && base.equals(baseName(other.title))) {
+                byKey.putIfAbsent(sourceKey(other), other);
+            }
         }
-        List<Item> result = new ArrayList<>(byUrl.values());
+        List<Item> result = new ArrayList<>(byKey.values());
+        // Sumber yang dipilih pengguna tetap pertama; cadangan diurutkan dari
+        // yang paling mungkin jalan: HLS tanpa DRM, HLS, DASH tanpa DRM, DASH DRM.
         result.sort((a, b) -> {
-            int byLabel = sourceLabel(a).compareTo(sourceLabel(b));
-            return byLabel != 0 ? byLabel : a.title.compareToIgnoreCase(b.title);
+            if (a == item) return -1;
+            if (b == item) return 1;
+            int byRank = Integer.compare(sourceRank(a), sourceRank(b));
+            return byRank != 0 ? byRank : a.title.compareToIgnoreCase(b.title);
         });
         if (result.size() > 12) return new ArrayList<>(result.subList(0, 12));
         return result;
     }
 
+    private String sourceKey(Item item) {
+        return item.url + "|" + item.licenseKey + "|" + item.referrer + "|" + item.userAgent;
+    }
+
+    private int sourceRank(Item item) {
+        String url = item.url == null ? "" : item.url.toLowerCase(Locale.ROOT);
+        String manifest = item.manifestType == null ? "" : item.manifestType.toLowerCase(Locale.ROOT);
+        boolean dash = manifest.contains("mpd") || manifest.contains("dash") || url.contains(".mpd");
+        boolean drm = item.licenseKey != null && !item.licenseKey.trim().isEmpty();
+        if (!dash && !drm) return 0;
+        if (!dash) return 1;
+        if (!drm) return 2;
+        return 3;
+    }
+
     private String baseName(String title) {
         String name = title == null ? "" : title.trim().toUpperCase(Locale.ROOT);
         name = name.replaceAll("[^A-Z0-9+ ]", " ").replaceAll("\\s+", " ").trim();
-        Set<String> suffixes = new LinkedHashSet<>(Arrays.asList("R+", "V+", "HD", "FHD", "UHD", "4K", "SD", "PLUS", "LIVE"));
+        Set<String> suffixes = new LinkedHashSet<>(Arrays.asList("R+", "V+", "HD", "FHD", "UHD", "4K", "SD", "PLUS", "LIVE", "VD", "OXY", "OXYGEN", "TV"));
         String[] parts = name.split(" ");
-        int end = parts.length;
-        while (end > 1 && suffixes.contains(parts[end - 1])) end--;
         StringBuilder builder = new StringBuilder();
-        for (int i = 0; i < end; i++) {
+        for (String part : parts) {
+            if (suffixes.contains(part)) continue;
             if (builder.length() > 0) builder.append(' ');
-            builder.append(parts[i]);
+            builder.append(part);
         }
-        return builder.toString();
+        return builder.length() == 0 ? name : builder.toString();
     }
 
     private String sourceLabel(Item item) {
@@ -487,20 +509,20 @@ public class MainActivity extends Activity {
 
     private void startInline(Item item) {
         updatePlayerUi(item, true);
-        if (exoPlayer == null) {
-            exoPlayer = KepretPlayer.create(this, item);
-            exoPlayer.addListener(new Player.Listener() {
-                @Override public void onPlayerError(PlaybackException error) {
-                    tryNextSource();
-                }
-                @Override public void onIsPlayingChanged(boolean isPlaying) {
+        final int generation = ++inlineGeneration;
+        if (exoPlayer != null) exoPlayer.release();
+        exoPlayer = KepretPlayer.create(this, item);
+        exoPlayer.addListener(new Player.Listener() {
+            @Override public void onPlayerError(PlaybackException error) {
+                if (generation == inlineGeneration) tryNextSource();
+            }
+            @Override public void onIsPlayingChanged(boolean isPlaying) {
+                if (generation == inlineGeneration) {
                     btnPlayPause.setText(isPlaying ? "\u275A\u275A" : "\u25B6");
                 }
-            });
-            playerVideo.setPlayer(exoPlayer);
-        } else {
-            exoPlayer.release(); exoPlayer = KepretPlayer.create(this, item); exoPlayer.addListener(new Player.Listener() { @Override public void onPlayerError(PlaybackException error) { tryNextSource(); } @Override public void onIsPlayingChanged(boolean isPlaying) { btnPlayPause.setText(isPlaying ? "\u275A\u275A" : "\u25B6"); } }); playerVideo.setPlayer(exoPlayer);
-        }
+            }
+        });
+        playerVideo.setPlayer(exoPlayer);
         exoPlayer.setVolume(muted ? 0f : 1f);
         PlayerSettings.applyAspect(this, playerVideo);
         playerVideo.setVisibility(View.VISIBLE);
@@ -510,7 +532,7 @@ public class MainActivity extends Activity {
         armInlineWatchdog(item);
     }
 
-    /** Bila 25 detik belum READY, anggap sumber macet: coba cadangan, jangan hitam selamanya. */
+    /** Bila 12 detik belum READY, anggap sumber macet: coba cadangan, jangan hitam selamanya. */ belum READY, anggap sumber macet: coba cadangan, jangan hitam selamanya. */
     private void armInlineWatchdog(Item item) {
         if (inlineWatchdog != null) mainHandler.removeCallbacks(inlineWatchdog);
         final String url = item.url;
@@ -521,7 +543,7 @@ public class MainActivity extends Activity {
                 tryNextSource();
             }
         };
-        mainHandler.postDelayed(inlineWatchdog, 25000);
+        mainHandler.postDelayed(inlineWatchdog, 12000);
     }
 
     private void tryNextSource() {
@@ -571,17 +593,17 @@ public class MainActivity extends Activity {
         intent.putExtra("userAgent", item.userAgent);
         intent.putExtra("origin", item.origin);
         intent.putExtra("licenseKey", item.licenseKey);
+        intent.putExtra("licenseType", item.licenseType);
+        intent.putExtra("manifestType", item.manifestType);
+        intent.putExtra("extraHeaders", item.extraHeaders);
+        StringBuilder fallbacks = new StringBuilder();
         for (Item alt : alternativesFor(item)) {
-            if (!alt.url.equals(item.url)) {
-                intent.putExtra("fallback_title", alt.title);
-                intent.putExtra("fallback_url", alt.url);
-                intent.putExtra("fallback_referrer", alt.referrer);
-                intent.putExtra("fallback_userAgent", alt.userAgent);
-                intent.putExtra("fallback_origin", alt.origin);
-                intent.putExtra("fallback_licenseKey", alt.licenseKey);
-                break;
+            if (!sourceKey(alt).equals(sourceKey(item))) {
+                if (fallbacks.length() > 0) fallbacks.append("\n");
+                fallbacks.append(alt.encode());
             }
         }
+        intent.putExtra("fallbacks", fallbacks.toString());
         startActivity(intent);
     }
 
@@ -590,7 +612,7 @@ public class MainActivity extends Activity {
         String meta = item.group.isEmpty() ? item.source : item.group + "  \u2022  " + item.source;
         playerGroup.setText(meta + "  \u2022  " + sourceLabel(item));
         String badge = item.source == null || item.source.isEmpty()
-                ? (!"MOVIE".equals(item.type) ? "LIVE" : "FILM")
+                ? (!Item.MOVIE.equals(item.type) ? "LIVE" : "FILM")
                 : (item.group == null || item.group.isEmpty() ? item.source : item.source + " | " + item.group).toUpperCase(Locale.ROOT);
         playerBadge.setText(badge); playerBadge.setVisibility(View.VISIBLE); showControlsTemporarily();
         btnPlayPause.setText(playing ? "\u275A\u275A" : "\u25B6");

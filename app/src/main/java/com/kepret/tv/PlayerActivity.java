@@ -53,6 +53,8 @@ public class PlayerActivity extends Activity {
     private SeekBar seekBar;
     private SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private Runnable loadWatchdog;
+    private String lastError = "";
     private boolean controlsVisible = true;
     private boolean controlsLocked;
     private boolean muted;
@@ -190,7 +192,7 @@ public class PlayerActivity extends Activity {
     private LinearLayout buildControls() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(16), dp(10), dp(16), dp(14));
+        box.setPadding(dp(10), dp(10), dp(10), dp(14));
         GradientDrawable controlsBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Color.TRANSPARENT, Color.argb(204, 0, 0, 0)}); box.setBackground(controlsBg);
 
         LinearLayout seekRow = new LinearLayout(this);
@@ -218,18 +220,18 @@ public class PlayerActivity extends Activity {
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER);
+        row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(6), 0, 0);
 
-        lockButton = iconButton("\uD83D\uDD13");
+        lockButton = controlButton("\uD83D\uDD13");
         lockButton.setOnClickListener(v -> toggleLock());
         row.addView(lockButton);
 
-        volumeButton = iconButton("\uD83D\uDD0A");
+        volumeButton = controlButton("\uD83D\uDD0A");
         volumeButton.setOnClickListener(v -> toggleMute());
         row.addView(volumeButton);
 
-        TextView back10 = iconButton("\u23EE");
+        TextView back10 = controlButton("\u23EE");
         back10.setOnClickListener(v -> seekBy(-10000));
         row.addView(back10);
 
@@ -243,24 +245,24 @@ public class PlayerActivity extends Activity {
         circle.setShape(GradientDrawable.OVAL);
         circle.setColor(Color.rgb(255, 196, 0));
         playButton.setBackground(circle);
-        LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(dp(62), dp(62));
-        playParams.setMargins(dp(8), 0, dp(8), 0);
+        LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(dp(56), dp(56));
+        playParams.setMargins(dp(4), 0, dp(4), 0);
         playButton.setOnClickListener(v -> togglePlay());
         row.addView(playButton, playParams);
 
-        TextView forward10 = iconButton("\u23ED");
+        TextView forward10 = controlButton("\u23ED");
         forward10.setOnClickListener(v -> seekBy(10000));
         row.addView(forward10);
 
-        TextView rotate = iconButton("\u26F6");
+        TextView rotate = controlButton("\u26F6");
         rotate.setOnClickListener(v -> toggleOrientation());
         row.addView(rotate);
 
-        TextView pip = textButton("PiP");
+        TextView pip = controlButton("PiP");
         pip.setOnClickListener(v -> enterPip());
         row.addView(pip);
 
-        TextView quality = textButton("HQ");
+        TextView quality = controlButton("HQ");
         quality.setOnClickListener(v -> PlayerSettings.show(this, player, playerView));
         row.addView(quality);
 
@@ -271,6 +273,17 @@ public class PlayerActivity extends Activity {
     private TextView iconButton(String text) {
         TextView button = textButton(text);
         button.setTextSize(20);
+        return button;
+    }
+
+    private TextView controlButton(String text) {
+        TextView button = textButton(text);
+        button.setTextSize(18);
+        button.setIncludeFontPadding(false);
+        button.setMaxLines(1);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        params.setMargins(dp(2), 0, dp(2), 0);
+        button.setLayoutParams(params);
         return button;
     }
 
@@ -330,14 +343,31 @@ public class PlayerActivity extends Activity {
             });
             playerView.setPlayer(player);
         } else {
-            player.release(); player = KepretPlayer.create(this, item); player.addListener(new Player.Listener() { @Override public void onPlaybackStateChanged(int state) { spinner.setVisibility(state == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE); if (state == Player.STATE_READY && !isLive) restorePosition(); } @Override public void onIsPlayingChanged(boolean isPlaying) { playButton.setText(isPlaying ? "\u275A\u275A" : "\u25B6"); } @Override public void onPlayerError(PlaybackException error) { spinner.setVisibility(View.GONE); tryFallbackOrShowError(); } }); playerView.setPlayer(player);
+            player.release(); player = KepretPlayer.create(this, item); player.addListener(new Player.Listener() { @Override public void onPlaybackStateChanged(int state) { spinner.setVisibility(state == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE); if (state == Player.STATE_READY && !isLive) restorePosition(); } @Override public void onIsPlayingChanged(boolean isPlaying) { playButton.setText(isPlaying ? "\u275A\u275A" : "\u25B6"); } @Override public void onPlayerError(PlaybackException error) { lastError = error.getErrorCodeName(); spinner.setVisibility(View.GONE); tryFallbackOrShowError(); } }); playerView.setPlayer(player);
         }
         player.setVolume(muted ? 0f : 1f);
         PlayerSettings.applyAspect(this, playerView);
         player.play();
+        armLoadWatchdog(item);
+    }
+
+    /** Bila 25 detik belum READY, jangan spinner selamanya: fallback / error jelas. */
+    private void armLoadWatchdog(Item item) {
+        if (loadWatchdog != null) handler.removeCallbacks(loadWatchdog);
+        final String url = item.url;
+        loadWatchdog = () -> {
+            if (player != null && currentItem != null && url.equals(currentItem.url)
+                    && player.getPlaybackState() != Player.STATE_READY) {
+                lastError = "Waktu muat habis (25 detik)";
+                spinner.setVisibility(View.GONE);
+                tryFallbackOrShowError();
+            }
+        };
+        handler.postDelayed(loadWatchdog, 25000);
     }
 
     private void tryFallbackOrShowError() {
+        if (loadWatchdog != null) handler.removeCallbacks(loadWatchdog);
         if (fallbackItem != null && !triedUrls.contains(fallbackItem.url)) {
             Toast.makeText(this, "Sumber gagal, mencoba sumber cadangan...", Toast.LENGTH_SHORT).show();
             startPlayback(fallbackItem);
@@ -347,7 +377,7 @@ public class PlayerActivity extends Activity {
         errorShown = true;
         new AlertDialog.Builder(this)
                 .setTitle("Gagal memutar")
-                .setMessage("Siaran tidak bisa diputar saat ini. Server sumber mungkin sedang sibuk atau dibatasi. Coba lagi, atau coba channel lain.")
+                .setMessage("Siaran tidak bisa diputar saat ini. Server sumber mungkin sedang sibuk atau dibatasi. Coba lagi, atau coba channel lain." + (lastError.isEmpty() ? "" : "\n\nDetail: " + lastError))
                 .setPositiveButton("Coba Lagi", (dialog, which) -> {
                     triedUrls.clear();
                     startPlayback(currentItem);

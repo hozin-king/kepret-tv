@@ -79,6 +79,7 @@ public class MainActivity extends Activity {
     private final Set<String> favorites = new LinkedHashSet<>();
     private final List<String> history = new ArrayList<>();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private Runnable inlineWatchdog;
     private final ExecutorService network = Executors.newFixedThreadPool(3);
     private final ExecutorService logoPool = Executors.newFixedThreadPool(4);
     private final LruCache<String, Bitmap> logoCache = new LruCache<String, Bitmap>(24 * 1024 * 1024) {
@@ -506,9 +507,25 @@ public class MainActivity extends Activity {
         playerLogo.setVisibility(View.GONE);
         exoPlayer.play();
         btnPlayPause.setText("\u275A\u275A");
+        armInlineWatchdog(item);
+    }
+
+    /** Bila 25 detik belum READY, anggap sumber macet: coba cadangan, jangan hitam selamanya. */
+    private void armInlineWatchdog(Item item) {
+        if (inlineWatchdog != null) mainHandler.removeCallbacks(inlineWatchdog);
+        final String url = item.url;
+        inlineWatchdog = () -> {
+            if (exoPlayer != null && playingItem != null && url.equals(playingItem.url)
+                    && exoPlayer.getPlaybackState() != Player.STATE_READY) {
+                toast("Sumber macet, mencoba sumber lain...");
+                tryNextSource();
+            }
+        };
+        mainHandler.postDelayed(inlineWatchdog, 25000);
     }
 
     private void tryNextSource() {
+        if (inlineWatchdog != null) mainHandler.removeCallbacks(inlineWatchdog);
         for (Item alt : currentAlternatives) {
             if (!triedUrls.contains(alt.url)) {
                 triedUrls.add(alt.url);
@@ -520,7 +537,7 @@ public class MainActivity extends Activity {
                 return;
             }
         }
-        toast("Semua sumber gagal diputar. Coba lagi nanti.");
+        toast("Semua sumber gagal diputar. Coba channel lain atau coba lagi nanti.");
         btnPlayPause.setText("\u25B6");
     }
 
@@ -793,6 +810,8 @@ public class MainActivity extends Activity {
         @Override public void onBindViewHolder(Holder holder, int position) {
             String category = categories.get(position);
             boolean active = category.equals(selectedCategory);
+            holder.label.setVisibility(View.VISIBLE);
+            holder.label.setAlpha(1f);
             holder.label.setText(category);
             holder.label.setTextColor(active ? Color.rgb(17, 17, 17) : Color.WHITE);
             holder.label.setBackground(chipBackground(active));

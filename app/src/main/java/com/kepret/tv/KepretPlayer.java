@@ -8,6 +8,7 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.drm.DefaultDrmSessionManagerProvider;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 
 import java.util.HashMap;
@@ -53,10 +54,20 @@ class KepretPlayer {
                 .setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(15000)
                 .setReadTimeoutMs(30000);
+        // Lisensi Widevine harus memakai UA/header yang sama dengan manifest,
+        // kalau tidak proxy lisensi (mis. Vision+) menolak permintaan lisensi.
+        DefaultDrmSessionManagerProvider drmProvider = new DefaultDrmSessionManagerProvider();
+        drmProvider.setDrmHttpDataSourceFactory(httpFactory);
+        DefaultMediaSourceFactory mediaSourceFactory = new DefaultMediaSourceFactory(context)
+                .setDataSourceFactory(httpFactory)
+                .setDrmSessionManagerProvider(drmProvider);
         ExoPlayer player = new ExoPlayer.Builder(context)
-                .setMediaSourceFactory(new DefaultMediaSourceFactory(httpFactory))
+                .setMediaSourceFactory(mediaSourceFactory)
                 .build();
         player.setMediaItem(mediaItem(url, licenseKey));
+        // WAJIB: tanpa prepare() player tetap IDLE, play() tidak memutar apa pun
+        // (area player hitam / spinner selamanya). Ini bug utama v1.1.3.
+        player.prepare();
         return player;
     }
 

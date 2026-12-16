@@ -532,7 +532,7 @@ public class MainActivity extends Activity {
         armInlineWatchdog(item);
     }
 
-    /** Bila 12 detik belum READY, anggap sumber macet: coba cadangan, jangan hitam selamanya. */ belum READY, anggap sumber macet: coba cadangan, jangan hitam selamanya. */
+    /** Bila 12 detik belum READY, anggap sumber macet: coba cadangan, jangan hitam selamanya. */
     private void armInlineWatchdog(Item item) {
         if (inlineWatchdog != null) mainHandler.removeCallbacks(inlineWatchdog);
         final String url = item.url;

@@ -1,4 +1,5 @@
 #EXTM3U
+
 #EXTINF:-1 tvg-id="5391" tvg-name="HBO Boxing" tvg-logo="https://raw.githubusercontent.com/movietrailersxxi-pixel/newalpha/main/dt/uploads/gambar_6d3c024cca6ed64d841c1639775e2d51c5009872.png" group-title="VIP - SPORTS 2⭐",HBO Boxing
 #KODIPROP:inputstream.adaptive.manifest_type=mpd
 #KODIPROP:inputstream.adaptive.license_type=clearkey
@@ -66,32 +67,32 @@ https://otte.cache.aiv-cdn.net/pdx-nitro/live/clients/dash/enc/xtkswns2yn/out/v1
 #KODIPROP:inputstream.adaptive.license_type=clearkey
 #KODIPROP:inputstream.adaptive.license_key=7dd0e534ce517ad281bfa15319c3a6ac:1506e8621c17bfec3948abd4272daec2
 https://otte.cache.aiv-cdn.net/lhr-nitro/live/clients/dash/enc/pzfm0szw3t/out/v1/f244ee39d25f4816bda1fdd18774befc/cenc.mpd
-#EXTINF:-1 tvg-id="247" tvg-name="Sky Sports Mix" tvg-logo="https://raw.githubusercontent.com/movietrailersxxi-pixel/newalpha/main/dt/uploads/gambar_bbc004a35e86e35ebbcab802501835e6d3d10743.png" group-title="VIP - SPORTS 2⭐",Sky Sports Mix
+#EXTINF:-1 tvg-id="247" tvg-name="Sky Sports Mix" tvg-logo="https://raw.githubusercontent.com/movietrailersxxi-pixel/newalpha/main/dt/uploads/gambar_bbc004a35e86e35ebbcab802501835e6d3d10743.png" group-title="SKY SPORTS GROUP",Sky Sports Mix
 #KODIPROP:inputstream.adaptive.manifest_type=mpd
 #KODIPROP:inputstream.adaptive.license_type=clearkey
 #KODIPROP:inputstream.adaptive.license_key={"keys":[{"kty":"oct","k":"qIMjfvMJMrcx9xqlmggFwA","kid":"+iOnwNnILwx7ETUG4gKvjA"}],"type":"temporary"}
 #EXTVLCOPT:http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36
 https://otte.cache.aiv-cdn.net/iad-nitro/live/clients/dash/enc/ttguqv2dus/out/v1/10e708fa029549e8807c7a35f4740adf/cenc.mpd?
-#EXTINF:-1 group-title="TV SPORTS" tvg-logo="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSf1XTT1T2dW0VyKABwEugXuFucfTq0qgI4ileEseyZjA&s=10", SKY SPORT PREMIER LEAGUE
+#EXTINF:-1 group-title="SKY SPORTS GROUP" tvg-logo="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSf1XTT1T2dW0VyKABwEugXuFucfTq0qgI4ileEseyZjA&s=10", SKY SPORT PREMIER LEAGUE
 #KODIPROP:inputstream.adaptive.license_type=clearkey
 #KODIPROP:inputstream.adaptive.license_key=1106fb025da5b31657618344099c6c14:788284538616a73b56214e90196a6e0f
 #EXTVLCOPT:http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36
 https://otte.live.fly.ww.aiv-cdn.net/iad-nitro/live/clients/dash/enc/qdbhkwig26/out/v1/c3a69dfec0434abea00756cd73e749ff/cenc.mpd
-#EXTINF:-1 group-title="TV SPORTS" tvg-logo="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTeC7WrA7WYTz3uTnqJxl0DXP-EFcen_8h_oXfpx3lguEXhhy7D3YnfCRjC&s=10", SKY SPORT BUNDESLIGA
+#EXTINF:-1 group-title="SKY SPORTS GROUP" tvg-logo="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTeC7WrA7WYTz3uTnqJxl0DXP-EFcen_8h_oXfpx3lguEXhhy7D3YnfCRjC&s=10", SKY SPORT BUNDESLIGA
 #KODIPROP:inputstream.adaptive.license_type=clearkey
 #KODIPROP:inputstream.adaptive.license_key=42650c79c7a241e79d18488fef3d75da:42c319fd698c3914b7bfbaa38d08e41e
 https://otte.live.fly.ww.aiv-cdn.net/iad-nitro/live/clients/dash/enc/oi4rnidcwc/out/v1/0e3c984eb7284664919152f18e7915b1/cenc.mpd
-#EXTINF:-1 tvg-logo="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR0O-yFA3NUbqjsG5WSfvEhbBaej522MVNs-8O3RxND9Q&s=10" group-title="SHAREEXT@LIVE||SPORTS",SKY SPORT PREMIER LEAGUE HD
+#EXTINF:-1 tvg-logo="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR0O-yFA3NUbqjsG5WSfvEhbBaej522MVNs-8O3RxND9Q&s=10" group-title="SKY SPORTS GROUP",SKY SPORT PREMIER LEAGUE HD
 https://bl.rutube.ru/livestream/e5bacac3b8e730791d4cab20ae81cd8f/index.m3u8?s=fdwVAdW4mvcVhTjZJv_l9A&e=2074182388&scheme=https 
- #EXTINF:-1 tvg-logo="https://e0.365dm.com/11/11/2048x1152/f1panel1_2682703.jpg?20111125105918"group-title="SHAREEXT@LIVE||SPORTS",SKY SPORT F1 HD 
+ #EXTINF:-1 tvg-logo="https://e0.365dm.com/11/11/2048x1152/f1panel1_2682703.jpg?20111125105918"group-title="SKY SPORTS GROUP",SKY SPORT F1 HD 
 https://bl.rutube.ru/livestream/1fd968ce15629416dbc4e45f2b4fcf11/index.m3u8?s=MrQin7S7T60B0aVtIWktUQ&e=2074182008&scheme=https 
- #EXTINF:-1 tvg-logo="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ0ejPtRP1epYccLOmL6tfFPtudxONddw8P8-lN8BUp23AOhmA_wCQaIyI&s=10" group-title="SHAREEXT@LIVE||SPORTS",SKY SPORTS CRICKET HD 
+ #EXTINF:-1 tvg-logo="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ0ejPtRP1epYccLOmL6tfFPtudxONddw8P8-lN8BUp23AOhmA_wCQaIyI&s=10" group-title="SKY SPORTS GROUP",SKY SPORTS CRICKET HD 
 https://bl.rutube.ru/livestream/7c13a51576b9ff2601f08f5d57dd5169/index.m3u8?s=ESeK2qWTROnqUU-EqdtYBw&e=2075227853&scheme=https 
-#EXTINF:-1 tvg-logo="https://e0.365dm.com/20/09/2048x1152/skysports-golf-podcast_5092878.jpg?20200911093348" group-title="SHAREEXT@LIVE||SPORTS",SKY SPORTS GOLF HD 
+#EXTINF:-1 tvg-logo="https://e0.365dm.com/20/09/2048x1152/skysports-golf-podcast_5092878.jpg?20200911093348" group-title="SKY SPORTS GROUP",SKY SPORTS GOLF HD 
 https://bl.rutube.ru/livestream/a7a17d6b994f02a80aebd69435266b58/index.m3u8?s=KZFhCRiUQckRYG9a41JAHw&e=2075227990&scheme=https 
- #EXTINF:-1 tvg-logo="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTnYwC9iF2_pYFM2amp3uFagWVZC6am4Dvyxsh-V8ivJacDQPy4wH0D64js&s=10" group-title="SHAREEXT@LIVE||SPORTS",SKY SPORTS RACING HD 
+ #EXTINF:-1 tvg-logo="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTnYwC9iF2_pYFM2amp3uFagWVZC6am4Dvyxsh-V8ivJacDQPy4wH0D64js&s=10" group-title="SKY SPORTS GROUP",SKY SPORTS RACING HD 
 https://bl.rutube.ru/livestream/362d68a2d5d5b48dbf23522573e64d57/index.m3u8?s=6bnWD3PZMSkhKk60sdV4sg&e=2075228089&scheme=https 
- #EXTINF:-1 tvg-logo="https://pbs.twimg.com/profile_banners/63668501/1790188101" group-title="SHAREEXT@LIVE||SPORTS",SKY SPORT TENNIS HD 
+ #EXTINF:-1 tvg-logo="https://pbs.twimg.com/profile_banners/63668501/1790188101" group-title="SKY SPORTS GROUP",SKY SPORT TENNIS HD 
 https://bl.rutube.ru/livestream/5f5dc9d64b43dfc740e92f2bdf2b0d38/index.m3u8?s=wGBhgILq0m_ruFoAZOBOBw&e=2074182087&scheme=https
 #EXTINF:-1 tvg-id="bein1uk" tvg-name="BeIN Sports 1 UK" tvg-logo="https://shorter.me/sYn-B" group-title="SPORTS LUAR",BeIN Sports AU 1
 #KODIPROP:inputstreamaddon=inputstream.adaptive

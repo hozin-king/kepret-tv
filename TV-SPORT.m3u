@@ -1,26 +1,7 @@
 #EXTM3U
 #EXTINF:-1 group-title="INFO" group-logo="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSfoQeM_GHOtYaO5kmSECoaXoD-uQK0Tr-6DXpp477Ahiyw06OoJxJT_wo&s=10", LIVE MUSIC INDO 24 JAM
 #EXTM3U
-#EXTINF:1 tvg-id="vidio-6685" tvg-logo="https://thumbor.prod.vidiocdn.com/0i2trvaiAnlwnK3a9RWJnIz4aLE=/120x120/filters:quality(70)/vidio-web-prod-livestreaming/uploads/livestreaming/square_image/6685/a2ed39.png" group-title="SPORTS INDO",Champions TV 1
-#EXTVLCOPT:http-user-agent=Mozilla/5.0 (Linux; Android 10; BRAVIA 4K UR3 Build/QTG3.200305.006.S29) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
-#EXTVLCOPT:http-origin=https://m.vidio.com
-#EXTVLCOPT:http-referrer=https://m.vidio.com
-#EXTVLCOPT:http-header=Referer: https://m.vidio.com
-#KODIPROP:inputstreamaddon=inputstream.adaptive
-#KODIPROP:inputstream.adaptive.manifest_type=dash
-#KODIPROP:inputstream.adaptive.license_type=org.w3.clearkey
-#KODIPROP:inputstream.adaptive.license_key=https://maling.pl/dipidi2/ckstore.php
-https://maling.pl/dipidi2/n_6685.mpd
-#EXTINF:1 tvg-id="vidio-6686" tvg-logo="https://thumbor.prod.vidiocdn.com/A8DgS8eYhBYDnUdM4ZkkzrFnI5w=/120x120/filters:quality(70)/vidio-web-prod-livestreaming/uploads/livestreaming/square_image/6686/14270d.png" group-title="SPORTS INDO",Champions TV 2
-#EXTVLCOPT:http-user-agent=Mozilla/5.0 (Linux; Android 10; BRAVIA 4K UR3 Build/QTG3.200305.006.S29) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
-#EXTVLCOPT:http-origin=https://m.vidio.com
-#EXTVLCOPT:http-referrer=https://m.vidio.com
-#EXTVLCOPT:http-header=Referer: https://m.vidio.com
-#KODIPROP:inputstreamaddon=inputstream.adaptive
-#KODIPROP:inputstream.adaptive.manifest_type=dash
-#KODIPROP:inputstream.adaptive.license_type=org.w3.clearkey
-#KODIPROP:inputstream.adaptive.license_key=https://maling.pl/dipidi2/ckstore.php
-https://maling.pl/dipidi2/n_6686.mpd
+
 
 #EXTINF:-1 tvg-logo="https://wsrv.nl/?w=1280&h=720&fit=contain&cbg=ffffff&url=" group-title="LIVE EVENT | VOLI 🏐",SBS SPORTS
 #KODIPROP:inputstream.adaptive.manifest_type=hls

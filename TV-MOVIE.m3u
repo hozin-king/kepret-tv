@@ -3,29 +3,29 @@
 #EXTM3U billed-msg="PLAYLIST INI DILINDUNGI OLEH KOKOTV,DILARANG MENJUAL BELIKAN TANPA ADANYA KESEPAKATAN DARI KOKO UYO WA : 085168734121 (KOKOTV)"
 #EXTINF:-1 tvg-id="411.astro" tvg-name="HBO" tvg-logo="https://linear-poster.astro.com.my/prod/logo/HBO_v1.png" group-title="HBO GROUP",HBO IND
 #KODIPROP:inputstream.adaptive.license_type=widevine
-#KODIPROP:inputstream.adaptive.license_key=https://sckita.my.id/kita/max/wd.php?id=0_xgdr0qbd&type=drm
-#EXTVLCOPT:http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36
-https://sckita.my.id/kita/max/stream.mpd?id=0_xgdr0qbd&type=dash
+#KODIPROP:inputstream.adaptive.license_key=https://kocet.my.id/play/max/wd.php?id=0_xgdr0qbd&jwt=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJiYW5kZWx0di1kcm0iLCJhdWQiOiJpcHR2LXBsYXllciIsInN1YiI6IjBfeGdkcjBxYmQiLCJpYXQiOjE3OTg1MDMyNDQsImV4cCI6MTc5ODUwNjg0NCwic2NvcGUiOiJkcm0iLCJkcm0iOiJ3aWRldmluZSJ9._oRlUscNCg44NyH2OdQ-0F7riRxXz9oPNHZgtXluGZE
+#EXTVLCOPT:http-user-agent=OTT Navigator/1.7.1.2 (Linux;Android 28; en; GFCCGJHFLI) ExoPlayerLib/2.15.1
+https://kocet.my.id/play/max/stream.php/stream.mpd?id=0_xgdr0qbd
 #EXTINF:-1 tvg-name="HBO Hits" tvg-logo="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQYRrgJyVxiORjqkL9Wo_HBGNHI6CTWAMtMeQ&s" group-title="HBO GROUP",HBO HITS IND
 #KODIPROP:inputstream.adaptive.license_type=widevine
-#KODIPROP:inputstream.adaptive.license_key=https://sckita.my.id/kita/max/wd.php?id=0_k7eh4erk&type=drm
-#EXTVLCOPT:http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36
-https://sckita.my.id/kita/max/stream.mpd?id=0_k7eh4erk&type=dash
+#KODIPROP:inputstream.adaptive.license_key=https://kocet.my.id/play/max/wd.php?id=0_k7eh4erk&jwt=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJiYW5kZWx0di1kcm0iLCJhdWQiOiJpcHR2LXBsYXllciIsInN1YiI6IjBfazdlaDRlcmsiLCJpYXQiOjE3OTg1MDMyNDQsImV4cCI6MTc5ODUwNjg0NCwic2NvcGUiOiJkcm0iLCJkcm0iOiJ3aWRldmluZSJ9.RbiMVrkKKZ1Ee4AfD2WqOTcNIlPCLjMrVIz1E2rgM3w
+#EXTVLCOPT:http-user-agent=OTT Navigator/1.7.1.2 (Linux;Android 28; en; GFCCGJHFLI) ExoPlayerLib/2.15.1
+https://kocet.my.id/play/max/stream.php/stream.mpd?id=0_k7eh4erk
 #EXTINF:-1 tvg-id="414.astro" tvg-name="HBO Family" tvg-logo="https://linear-poster.astro.com.my/prod/logo/HBO_Family.png" group-title="HBO GROUP",HBO FAMILU IND
 #KODIPROP:inputstream.adaptive.license_type=widevine
-#KODIPROP:inputstream.adaptive.license_key=https://sckita.my.id/kita/max/wd.php?id=0_qqui53si&type=drm
-#EXTVLCOPT:http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36
-https://sckita.my.id/kita/max/stream.mpd?id=0_qqui53si&type=dash
+#KODIPROP:inputstream.adaptive.license_key=https://kocet.my.id/play/max/wd.php?id=0_qqui53si&jwt=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJiYW5kZWx0di1kcm0iLCJhdWQiOiJpcHR2LXBsYXllciIsInN1YiI6IjBfcXF1aTUzc2kiLCJpYXQiOjE3OTg1MDMyNDQsImV4cCI6MTc5ODUwNjg0NCwic2NvcGUiOiJkcm0iLCJkcm0iOiJ3aWRldmluZSJ9.gP1dCrmgb0TPV59Qviw1j-9c8S4Njc7In7M4rAxH5Fc
+#EXTVLCOPT:http-user-agent=OTT Navigator/1.7.1.2 (Linux;Android 28; en; GFCCGJHFLI) ExoPlayerLib/2.15.1
+https://kocet.my.id/play/max/stream.php/stream.mpd?id=0_qqui53si
 #EXTINF:-1 tvg-name="HBO Signature" tvg-logo="https://images.now-tv.com/shares/channelPreview/img/en_hk/color/ch114_160_115" group-title="HBO GROUP",HBO Signature IND
 #KODIPROP:inputstream.adaptive.license_type=widevine
-#KODIPROP:inputstream.adaptive.license_key=https://sckita.my.id/kita/max/wd.php?id=0_s6bo567h&type=drm
-#EXTVLCOPT:http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36
-https://sckita.my.id/kita/max/stream.mpd?id=0_s6bo567h&type=dash
+#KODIPROP:inputstream.adaptive.license_key=https://kocet.my.id/play/max/wd.php?id=0_s6bo567h&jwt=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJiYW5kZWx0di1kcm0iLCJhdWQiOiJpcHR2LXBsYXllciIsInN1YiI6IjBfczZibzU2N2giLCJpYXQiOjE3OTg1MDMyNDQsImV4cCI6MTc5ODUwNjg0NCwic2NvcGUiOiJkcm0iLCJkcm0iOiJ3aWRldmluZSJ9.OJNYW2s4eHKf0U-3WHsVryZ6J76EkKpWECJNyFhDzF0
+#EXTVLCOPT:http-user-agent=OTT Navigator/1.7.1.2 (Linux;Android 28; en; GFCCGJHFLI) ExoPlayerLib/2.15.1
+https://kocet.my.id/play/max/stream.php/stream.mpd?id=0_s6bo567h
 #EXTINF:-1 tvg-name="Cinemax" tvg-logo="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS7cJbdKf_BbwC9Q1V0rXAxmavdau1-hILuRA&s" group-title="HBO GROUP",Cinemax IND
 #KODIPROP:inputstream.adaptive.license_type=widevine
-#KODIPROP:inputstream.adaptive.license_key=https://sckita.my.id/kita/max/wd.php?id=0_7vx2webw&type=drm
+#KODIPROP:inputstream.adaptive.license_key=https://kocet.my.id/play/max/wd.php?id=0_7vx2webw&type=drm&jwt=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJiYW5kZWx0di1kcm0iLCJhdWQiOiJpcHR2LXBsYXllciIsInN1YiI6IjBfN3Z4MndlYnciLCJpYXQiOjE3OTg1MDMyNDQsImV4cCI6MTc5ODUwNjg0NCwic2NvcGUiOiJkcm0iLCJkcm0iOiJ3aWRldmluZSJ9.-LGZ-fQ-IyTbf_Vt-CMvKQcDQ9Y_wUbzDMps5YOFbX8
 #EXTVLCOPT:http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36
-https://sckita.my.id/kita/max/stream.mpd?id=0_7vx2webw&type=dash
+https://kocet.my.id/play/max/stream.mpd?id=0_7vx2webw&type=dash
 
 #EXTINF:-1 tvg-id="105.trans" group-title="HBO GROUP" group-logo="https://i.imgur.com/o4iB2wH.png" tvg-logo="https://i.ibb.co.com/LgqX1qJ/hbo.png", HBO
 #KODIPROP:inputstream=inputstream.adaptive

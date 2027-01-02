@@ -1,4 +1,11 @@
 #EXTM3U
+
+#EXTINF:-1 tvg-id="beINSports" group-title="SPORTS" group-logo="https://get.tvpm.me/Sport.png" ch-number="818" tvg-logo="https://p7.hiclipart.com/preview/781/264/10/one-fc-4-one-championship-logo-mixed-martial-arts-brand-break-out.jpg",UFC Paramount
+#KODIPROP:inputstream.adaptive.license_type=clearkey
+#KODIPROP:inputstream.adaptive.license_key=a49085f8da5e65af1efff0edac830b1f:4659bc58a85c062e3fe0c039a446fe47
+#EXTVLCOPT:http-user-agent=Mozilla/5.0 (Linux; U; Android 12 Build/KTR982) AppleWebKit/537.36 (KHTML, like Gecko) like Chrome/39.0.2171.93 Safari/537.36
+https://a151aivottlinear-a.akamaihd.net/OTTB/lhr-nitro/live/clients/dash/enc/8mxwjnh2te/out/v1/356704796c0c4bed81f67cd3518d0c8a/cenc.mpd
+
 #EXTINF:-1 tvg-id="" tvg-logo="https://tse1.mm.bing.net/th/id/OIP.hwlAWTua4VXySNpcQmHBDwHaEK?r=0&rs=1&pid=ImgDetMain&o=7&rm=3" group-title="SKY SPORT",Sky Sport PL
 #KODIPROP:inputstream.adaptive.license_type=clearkey
 #KODIPROP:inputstream.adaptive.license_key=1106fb025da5b31657618344099c6c14:788284538616a73b56214e90196a6e0f
